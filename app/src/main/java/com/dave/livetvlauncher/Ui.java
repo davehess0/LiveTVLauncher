@@ -261,6 +261,14 @@ public final class Ui {
         @Override public void setAlpha(int alpha) { }
         @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        // A constant state lets Android copy it (LayerDrawable / StateListDrawable do when building a
+        // background); without one it logs "Invalid drawable added to LayerDrawable" with a stack trace.
+        @Override public ConstantState getConstantState() {
+            return new ConstantState() {
+                @Override public android.graphics.drawable.Drawable newDrawable() { return new Rim(radius, width, bright); }
+                @Override public int getChangingConfigurations() { return 0; }
+            };
+        }
     }
 
     /** The focused look on its own: slightly brighter glass with the white glow around it. */
@@ -302,6 +310,12 @@ public final class Ui {
         @Override public void setAlpha(int alpha) { }
         @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public ConstantState getConstantState() {
+            return new ConstantState() {
+                @Override public android.graphics.drawable.Drawable newDrawable() { return new Glow(radius, spread); }
+                @Override public int getChangingConfigurations() { return 0; }
+            };
+        }
     }
 
     public static void lift(View view, boolean has, float focusScale) {

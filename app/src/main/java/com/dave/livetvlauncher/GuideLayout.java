@@ -27,11 +27,27 @@ public final class GuideLayout extends HomeLayout {
     private boolean visible = true;   // false while another screen is in front
     private static final long PREVIEW_DELAY_MS = 1200; // settle on a channel this long before tuning
     private final Runnable startPreview = this::startPreview;
+    /**
+     * The channel whose preview last failed, and when. The clock tick refreshes the panel every 30 s,
+     * and without this it would try that channel again each time (logging a new error and grabbing a
+     * tuner); now it waits a few minutes, or until you move to another channel and back.
+     */
+    private Channel failedCh;
+    private long failedAt;
+    private static final long RETRY_FAILED_MS = 5 * 60_000L;
+
+    private void previewFailed(Channel ch, String why) {
+        if (failedCh != ch) AppLog.w("Guide", "Preview of " + ch.number + " didn't start (" + why + ")");
+        failedCh = ch;
+        failedAt = System.currentTimeMillis();
+        stopPreview();
+    }
 
     /** Preview the channel after a short pause, so scrolling through the list doesn't grab tuners. */
     private void schedulePreview(Channel ch) {
         stopPreview();
         if (ch == null || !prefs.livePreview() || !visible || ch.streamUrl.isEmpty()) return;
+        if (ch == failedCh && System.currentTimeMillis() - failedAt < RETRY_FAILED_MS) return;
         previewCh = ch;
         previewBox.postDelayed(startPreview, PREVIEW_DELAY_MS);
     }
@@ -55,7 +71,7 @@ public final class GuideLayout extends HomeLayout {
                     previewVlc = new VlcEngine(c, previewBox, 1, new VlcEngine.Listener() {
                         @Override public void onPlaying() { if (previewCh == ch) heroLogoSlot.setVisibility(View.INVISIBLE); }
                         @Override public void onBuffering(boolean b) { }
-                        @Override public void onError(String why) { stopPreview(); }
+                        @Override public void onError(String why) { if (previewCh == ch) previewFailed(ch, why); }
                         @Override public void onEnded() { stopPreview(); }
                     });
                     previewVlc.setMuted(true);
@@ -64,14 +80,14 @@ public final class GuideLayout extends HomeLayout {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == androidx.media3.common.Player.STATE_READY && previewCh == ch) {
+                    if (failedCh == ch) failedCh = null;
                     previewView.setVisibility(View.VISIBLE);
                     heroLogoSlot.setVisibility(View.INVISIBLE);
                 }
             }
             @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
-                // Usually all tuners are busy: just keep showing the logo.
-                AppLog.w("Guide", "Preview of " + ch.number + " didn't start (" + e.getErrorCodeName() + ")");
-                stopPreview();
+                // Usually all tuners are busy, or the stream is down: just keep showing the logo.
+                if (previewCh == ch) previewFailed(ch, e.getErrorCodeName());
             }
         });
         previewView.setPlayer(previewPlayer);
@@ -504,6 +520,7 @@ public final class GuideLayout extends HomeLayout {
     }
 
     private void showHero(Channel ch) {
+        if (ch != heroCh && failedCh != null && ch != failedCh) failedCh = null;
         if (ch != heroCh || previewCh == null) schedulePreview(ch);
         heroCh = ch;
         heroLogoSlot.removeAllViews();

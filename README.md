@@ -117,7 +117,7 @@ Every layout now has a **Streaming** row of big app banners. By default it shows
 - **Trending and Watchlist rows** (Plex): popular movies and shows from Plex Discover, and your Plex Watchlist. Titles already on your server say *In your library* and play straight away. Anything else opens a card with the summary and rating, and an **Add to Watchlist** / **Remove from Watchlist** button. Turn the rows off in Settings → Plex. They use Plex's online Discover service, which isn't a documented API, so they can stop showing if Plex changes it.
   - **Channel Wall** shows them right under Streaming.
   - **Guide** shows them below the channel list.
-  - **Simple** shows Continue watching only.
+  - **Simple** shows Continue watching, then the Trending and Watchlist rows (not Recently added).
 
 **Connect Plex:** ⚙ Settings → **Plex** → you'll get a 4-letter code. On your phone, go to `plex.tv/link` and enter it. The launcher then finds a server that account can use and picks the first address that answers: your own servers before shared ones, the home network before the internet, and Plex's secure address before plain http (so servers set to *Secure connections: Required*, servers in Docker, and servers shared with you all work). If the server's address changes later, it finds it again on its own. If linking fails, the reason shows on screen and in the log. Do this inside the restricted profile if that's where you want the rows, because each profile keeps its own settings. Sign in as the Plex Home user that profile should see.
 

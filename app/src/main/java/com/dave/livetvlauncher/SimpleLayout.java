@@ -92,13 +92,19 @@ public final class SimpleLayout extends HomeLayout {
     }
 
     @Override public void bindPlex(PlexClient.Library lib) {
-        // Simple keeps it to one Plex row: what you were in the middle of.
+        // Simple keeps Plex short: what you were in the middle of, then trending and your Watchlist.
         plexBox.removeAllViews();
         if (lib == null) return;
         View cw = plexRow(lib.continueWatching, true, 110);
         if (cw != null) {
             plexBox.addView(section("Continue Watching"));
             plexBox.addView(cw);
+        }
+        for (PlexClient.Row r : lib.discover) {
+            View v = plexRow(r.items, false, 110);
+            if (v == null) continue;
+            plexBox.addView(section(r.title));
+            plexBox.addView(v);
         }
     }
 
