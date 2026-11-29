@@ -102,7 +102,68 @@ public final class Prefs {
                 .putBoolean("weatherF", fahrenheit).apply();
     }
 
-    /** IPTV playlist (M3U / M3U8 or an Xtream get.php link); blank = not used. */
+    /** One IPTV source: a playlist, its guide, and the playlist groups hidden from the channel list. */
+    public static final class IptvSource {
+        public String id = "", name = "", url = "", guide = "";
+        public java.util.Set<String> hidden = new java.util.HashSet<>();
+    }
+
+    /**
+     * Every IPTV source, in order. A setup from before there could be several (one playlist in
+     * iptvUrl / iptvGuideUrl / iptvHiddenGroups) becomes the first source.
+     */
+    public java.util.List<IptvSource> iptvSources() {
+        java.util.List<IptvSource> out = new java.util.ArrayList<>();
+        String json = sp.getString("iptvSources", null);
+        if (json == null) {
+            if (!iptvUrl().isEmpty()) {
+                IptvSource s = new IptvSource();
+                s.id = "1";
+                s.name = "IPTV";
+                s.url = iptvUrl();
+                s.guide = iptvGuideUrl();
+                s.hidden = iptvHiddenGroups();
+                out.add(s);
+            }
+            setIptvSources(out);
+            return out;
+        }
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                IptvSource s = new IptvSource();
+                s.id = o.optString("id", String.valueOf(i + 1));
+                s.name = o.optString("name", "IPTV");
+                s.url = o.optString("url", "");
+                s.guide = o.optString("guide", "");
+                org.json.JSONArray h = o.optJSONArray("hidden");
+                for (int j = 0; h != null && j < h.length(); j++) s.hidden.add(h.getString(j));
+                if (!s.url.isEmpty()) out.add(s);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    public void setIptvSources(java.util.List<IptvSource> list) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (IptvSource s : list) {
+                a.put(new org.json.JSONObject().put("id", s.id).put("name", s.name).put("url", s.url)
+                        .put("guide", s.guide).put("hidden", new org.json.JSONArray(s.hidden)));
+            }
+        } catch (Exception ignored) { }
+        sp.edit().putString("iptvSources", a.toString()).apply();
+    }
+
+    /** A new source's id (unique among the current ones). */
+    public String newIptvSourceId() {
+        int max = 0;
+        for (IptvSource s : iptvSources()) try { max = Math.max(max, Integer.parseInt(s.id)); } catch (Exception ignored) { }
+        return String.valueOf(max + 1);
+    }
+
+    /** IPTV playlist (M3U / M3U8 or an Xtream get.php link); blank = not used. (Before several sources.) */
     public String iptvUrl() { return sp.getString("iptvUrl", ""); }
     public void setIptvUrl(String v) { sp.edit().putString("iptvUrl", v == null ? "" : v.trim()).apply(); }
     /** IPTV guide (XMLTV, may be .gz); blank = use the playlist's own url-tvg if it has one. */
@@ -198,6 +259,9 @@ public final class Prefs {
     /** The plex.tv sign-in itself (not the server's token): lets the app find the server again if it moves. */
     public String plexUserToken() { return sp.getString("plexUserToken", ""); }
     public void setPlexUserToken(String v) { sp.edit().putString("plexUserToken", v == null ? "" : v.trim()).apply(); }
+    /** Rows from Plex Discover (trending movies and shows, your Plex Watchlist) on the home screen. */
+    public boolean plexDiscoverRows() { return sp.getBoolean("plexDiscoverRows", true); }
+    public void setPlexDiscoverRows(boolean v) { sp.edit().putBoolean("plexDiscoverRows", v).apply(); }
     // Built-in by default: the Plex app ignores "play this" links and just opens to its home screen.
     public String plexPlayer() { return sp.getString("plexPlayer", PLEX_BUILTIN); }
     public void setPlexPlayer(String v) { sp.edit().putString("plexPlayer", v).apply(); }

@@ -127,6 +127,7 @@ final class HomeApps {
                         + "To undo it, turn it off there, or choose another home screen app in Live TV Home's Settings.")
                 .setPositiveButton("Open Accessibility", (d, w) -> {
                     try {
+                        HomeButtonService.pause(8000);
                         a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
                     } catch (Exception e) {
                         Toast.makeText(a, "Open Android Settings → Accessibility and turn on Live TV Home: Home button.",
@@ -178,6 +179,7 @@ final class HomeApps {
             }
         }
         try {
+            HomeButtonService.pause(8000);
             a.startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
             AppLog.i("Home", "Opened Android's Home app settings");
         } catch (Exception e) {

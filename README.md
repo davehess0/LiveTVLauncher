@@ -10,7 +10,7 @@ your Tunarr server and IPTV playlist / guide if you add them, Open-Meteo (and Zi
 | | Layout | What it is | Best for |
 |---|---|---|---|
 | **A** | **Guide** (default) | Streaming apps across the top. Below them, your channels on the left showing what's on now with a progress bar, and a preview of the selected channel on the right (show, time left, description, up next). | Channel surfers |
-| **B** | **Channel Wall** | Big tiles across the top: Resume, HDHomeRun, Settings (plus Cameras if you've added any). Below them: your Streaming apps, Plex Continue watching and Recently added movies, a wall of channel cards showing what's on now, then all apps. | Everyday mixed use |
+| **B** | **Channel Wall** | Big tiles across the top: Resume, Full Guide, Settings (plus Cameras if you've added any). Below them: your Streaming apps, Plex Continue watching and Recently added movies, a wall of channel cards showing what's on now, then all apps. | Everyday mixed use |
 | **C** | **Simple** | A large clock and huge tiles: a double-width Watch TV, then TV Guide (opens the Full Guide grid) and Apps (plus Cameras if you've added any). Plex is still in the Streaming row. | The restricted profile: anyone can get to TV in one press |
 
 ## Look and feel
@@ -114,6 +114,7 @@ Every layout now has a **Streaming** row of big app banners. By default it shows
 - **To add an app:** open **Apps**, hold OK on the app and choose **Add to Streaming row**.
 - **To move or remove an app:** hold OK on it in the Streaming row and choose **Move** (then ◀ ▶, and OK when done) or **Remove**.
 - **Plex rows:** *Continue watching* and *Recently added movies*, with posters. OK on something you've partly watched asks **Resume from 1:07:57** or **Start from the beginning** (Plex, Jellyfin and Emby).
+- **Trending and Watchlist rows** (Plex): popular movies and shows from Plex Discover, and your Plex Watchlist. Titles already on your server say *In your library* and play straight away. Anything else opens a card with the summary and rating, and an **Add to Watchlist** / **Remove from Watchlist** button. Turn the rows off in Settings → Plex. They use Plex's online Discover service, which isn't a documented API, so they can stop showing if Plex changes it.
   - **Channel Wall** shows them right under Streaming.
   - **Guide** shows them below the channel list.
   - **Simple** shows Continue watching only.
@@ -155,7 +156,7 @@ Pick a channel and it plays right away in the built-in player, straight from the
 - **Back** closes the other screen; the one with the sound goes full screen.
 - Each antenna channel uses a tuner (an HDHomeRun with 2 tuners can show two at once). The second screen plays live, without pause / rewind.
 
-**Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV has no preview: the channel you're watching is already playing behind it.
+**Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV (Guide button while watching) has the same preview in its top right corner. It uses a second tuner, except for the channel you're watching, which shows its logo instead.
 
 **Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered.
 - Antenna channels show their broadcast closed captions.
@@ -203,7 +204,8 @@ You can change this in Settings → **Play channels with**:
 - If a Tunarr channel has the same number as an antenna channel, the antenna channel wins.
 - Typing a number on the remote picks an exact match first. For example, typing `4` opens Tunarr channel 4; type `41` for 4.1.
 
-**IPTV channels:** in ⚙ Settings → **IPTV**, enter your provider's M3U / M3U8 playlist link (easiest from your phone, see above). An Xtream-style `get.php?username=…&password=…&type=m3u_plus` link works too.
+**IPTV channels:** in ⚙ Settings → Sources → **IPTV** → **Add IPTV source**, give it a name and enter your provider's M3U / M3U8 playlist link (easiest from your phone, see above). An Xtream-style `get.php?username=…&password=…&type=m3u_plus` link works too.
+- **More than one source:** add as many as you like (e.g. two providers, or a provider plus a free playlist). Each has its own name, playlist, guide and hidden groups; select one in Settings (or on the phone page) to rename it, change its links, choose its groups or remove it. Their channels follow each other in the channel list, numbered on from 1000 in source order. A setup from before this keeps its playlist as the first source.
 - Channels are listed after the antenna and Tunarr channels. They keep the playlist's `tvg-chno` number when it's free; otherwise they're numbered from 1000 up, in playlist order.
 - **Favorites:** hold OK on an IPTV channel (in the channel list or the Full Guide) and choose **Add to favorites**. Favorites get a ★ and move to the top of the IPTV channels. The list stays put while you're starring (so you can work down it), and re-sorts the next time you come back to it. Hold OK again to remove one.
 - **Reminders:** the same hold-OK menu has **Remind me** for the channel's next show (in the channel list) or the show you're on (in the Full Guide), when the IPTV guide lists it. You get a pop-up a minute before it starts, as with antenna channels. Channels without a guide can't have reminders. They're remembered by channel name, so they survive playlist reloads.

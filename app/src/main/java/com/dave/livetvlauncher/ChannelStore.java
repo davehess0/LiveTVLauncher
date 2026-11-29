@@ -32,11 +32,20 @@ public final class ChannelStore {
     /** Retry delays after a failure; the last one repeats until the source is back. */
     private static final long[] RETRY_MS = {30_000L, 60_000L, 2 * 60_000L, 5 * 60_000L};
     /** Last channels that loaded from each source, kept through short outages. */
-    private volatile List<Channel> lastHdhr = Collections.emptyList(), lastTunarr = Collections.emptyList(),
-            lastIptv = Collections.emptyList();
-    /** Groups in the IPTV playlist (for the group picker in Settings). */
-    private volatile List<String> iptvGroups = Collections.emptyList();
-    public List<String> iptvGroups() { return iptvGroups; }
+    private volatile List<Channel> lastHdhr = Collections.emptyList(), lastTunarr = Collections.emptyList();
+    /** Per IPTV source (by id): the last channels that loaded, and the playlist's groups (for the group picker). */
+    private final java.util.Map<String, List<Channel>> lastIptv = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, List<String>> iptvGroups = new java.util.concurrent.ConcurrentHashMap<>();
+    public List<String> iptvGroups(String sourceId) {
+        List<String> g = iptvGroups.get(sourceId);
+        return g != null ? g : Collections.emptyList();
+    }
+    /** Channels currently loaded from one IPTV source. */
+    public int iptvCount(String sourceId) {
+        int n = 0;
+        for (Channel c : all) if (c.iptv && sourceId.equals(c.iptvSource)) n++;
+        return n;
+    }
 
     public List<Channel> all() { return all; }
     public String status() { return status; }
@@ -106,8 +115,7 @@ public final class ChannelStore {
         final Prefs prefs = new Prefs(ctx);
         final String ip = prefs.tunerIp();
         final String tunarrUrl = prefs.tunarrUrl();
-        final String iptvUrl = prefs.iptvUrl(), iptvGuide = prefs.iptvGuideUrl();
-        final java.util.Set<String> hiddenGroups = prefs.iptvHiddenGroups();
+        final List<Prefs.IptvSource> iptvSources = prefs.iptvSources();
         final java.util.Set<String> iptvFavs = prefs.iptvFavorites();
         io.execute(() -> {
             try {
@@ -166,31 +174,40 @@ public final class ChannelStore {
                 } else {
                     lastTunarr = Collections.emptyList();
                 }
+                // IPTV: each source in turn; numbers carry on from the channels before it.
                 String iptvStatus = "";
                 boolean iptvFailed = false;
-                if (!iptvUrl.isEmpty()) {
+                int iptvTotal = 0;
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                for (Prefs.IptvSource src : iptvSources) {
+                    ids.add(src.id);
                     java.util.Set<String> taken = new java.util.HashSet<>();
                     for (Channel c : merged) taken.add(c.number);
                     try {
-                        IptvClient.Result r = IptvClient.load(iptvUrl, iptvGuide, hiddenGroups, taken);
-                        lastIptv = r.channels;
-                        iptvGroups = Collections.unmodifiableList(new ArrayList<>(r.groups));
+                        IptvClient.Result r = IptvClient.load(src.url, src.guide, src.hidden, taken);
+                        for (Channel c : r.channels) c.iptvSource = src.id;
+                        lastIptv.put(src.id, r.channels);
+                        iptvGroups.put(src.id, Collections.unmodifiableList(new ArrayList<>(r.groups)));
                         merged.addAll(r.channels);
-                        iptvStatus = " · " + r.channels.size() + " IPTV" + (r.guideFailed ? " (guide failed)" : "");
-                        if (r.droppedOverLimit > 0) AppLog.w("Channels", "IPTV: kept the first " + IptvClient.MAX_CHANNELS
+                        iptvTotal += r.channels.size();
+                        if (r.guideFailed) iptvStatus += " · " + src.name + " guide failed";
+                        if (r.droppedOverLimit > 0) AppLog.w("Channels", src.name + ": kept the first " + IptvClient.MAX_CHANNELS
                                 + " channels, left out " + r.droppedOverLimit + " (hide groups in Settings to choose)");
-                        AppLog.i("Channels", "IPTV: " + r.channels.size() + " channels, " + r.groups.size() + " groups, "
+                        AppLog.i("Channels", src.name + ": " + r.channels.size() + " channels, " + r.groups.size() + " groups, "
                                 + r.hiddenByGroup + " hidden by group · guide " + (r.guideUrl.isEmpty() ? "none" : AppLog.mask(r.guideUrl)));
                     } catch (Exception e) {
                         iptvFailed = true;
-                        AppLog.e("Channels", "IPTV playlist failed (" + AppLog.mask(iptvUrl) + "); keeping " + lastIptv.size() + " cached channels", e);
-                        for (Channel c : lastIptv) if (taken.add(c.number)) merged.add(c);
-                        iptvStatus = " · can't load IPTV playlist (retrying)";
+                        List<Channel> cached = lastIptv.get(src.id);
+                        if (cached == null) cached = Collections.emptyList();
+                        AppLog.e("Channels", src.name + " playlist failed (" + AppLog.mask(src.url) + "); keeping "
+                                + cached.size() + " cached channels", e);
+                        for (Channel c : cached) if (taken.add(c.number)) { merged.add(c); iptvTotal++; }
+                        iptvStatus += " · can't load " + src.name + " (retrying)";
                     }
-                } else {
-                    lastIptv = Collections.emptyList();
-                    iptvGroups = Collections.emptyList();
                 }
+                lastIptv.keySet().retainAll(ids);   // sources that were removed
+                iptvGroups.keySet().retainAll(ids);
+                if (iptvTotal > 0 || !iptvSources.isEmpty()) iptvStatus = " · " + iptvTotal + " IPTV" + iptvStatus;
                 if (merged.isEmpty()) throw hdhrError != null ? hdhrError : new Exception("No channels found");
                 for (Channel c : merged) if (c.iptv) c.favorite = iptvFavs.contains(c.favKey());
                 java.util.Collections.sort(merged, java.util.Comparator.comparingDouble(Channel::sortKey));

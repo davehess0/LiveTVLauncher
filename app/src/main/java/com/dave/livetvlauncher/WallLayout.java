@@ -10,14 +10,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Option B, "Channel Wall": big source tiles across the top (HDHomeRun, Plex Live TV, resume),
+ * Option B, "Channel Wall": big source tiles across the top (Resume, Full Guide, Settings),
  * then a wall of channel cards showing what's on right now, then your apps.
  */
 public final class WallLayout extends HomeLayout {
     private static final int COLUMNS = 5;
 
     private TextView status, clock, weather;
-    private LinearLayout resumeTile, hdhrTile;
+    private LinearLayout resumeTile;
     private LinearLayout grid, plexBox, recent;
     private final List<Card> cards = new ArrayList<>();
 
@@ -49,12 +49,9 @@ public final class WallLayout extends HomeLayout {
         top.setClipChildren(false);
         top.setPadding(0, dp(20), 0, dp(8));
         resumeTile = sourceTile("Resume", "Last channel", Ui.LIVE_RED, "●", 22, v -> host.resumeLastChannel());
-        hdhrTile = sourceTile("HDHomeRun", Apps.installed(c, Apps.HDHR) ? "Live TV & DVR" : "Not available in this profile",
-                Ui.ACCENT, "▶", 22, v -> Apps.launch(host, Apps.HDHR));
         top.addView(resumeTile, Ui.margins(Ui.lpWeight(0, dp(150), 1.3f), 0, 0, dp(24), 0));
         top.addView(sourceTile("Full Guide", "What's on later", Ui.ACCENT, "☰", 22, v -> host.openGrid()),
                 Ui.margins(Ui.lpWeight(0, dp(150), 1), 0, 0, dp(24), 0));
-        top.addView(hdhrTile, Ui.margins(Ui.lpWeight(0, dp(150), 1), 0, 0, dp(24), 0));
         if (host.hasCameras()) top.addView(sourceTile("Cameras", "Live view", Ui.LIVE_RED, "◉", 22, v -> host.openCameras()),
                 Ui.margins(Ui.lpWeight(0, dp(150), 1), 0, 0, dp(24), 0));
         top.addView(sourceTile("Settings", null, Ui.SUB, "⚙", 18, v -> host.openSettings()),

@@ -177,10 +177,17 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
             clock = Ui.text(host, 20, Ui.TEXT, true);
             clock.setPadding(Ui.dp(host, 16), Ui.dp(host, 6), Ui.dp(host, 16), Ui.dp(host, 6));
             clock.setBackground(Ui.rounded(0x990A0A0C, Ui.dp(host, 18), 0, 0));
+            // The preview of the selected channel in the top right corner (as in the full-screen guide),
+            // with the time just to its left.
+            int topH = Math.round(dm.heightPixels * 0.36f);
+            int ph = topH - Ui.dp(host, 36), pw = Math.round(ph * 16f / 9f);
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(pw, ph, Gravity.TOP | Gravity.END);
+            plp.setMargins(0, Ui.dp(host, 18), side, 0);
+            top.addView(buildPreview(), plp);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-            clp.setMargins(0, Ui.dp(host, 18), side, 0);
+            clp.setMargins(0, Ui.dp(host, 18), side + pw + Ui.dp(host, 16), 0);
             top.addView(clock, clp);
-            root.addView(top, Ui.lp(-1, Math.round(dm.heightPixels * 0.36f)));
+            root.addView(top, Ui.lp(-1, topH));
 
             panel = new LinearLayout(host);
             panel.setOrientation(LinearLayout.VERTICAL);
@@ -242,7 +249,9 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
 
     private View buildPreview() {
         previewBox = new FrameLayout(host);
-        previewBox.setBackground(Ui.glass(host, Ui.PANEL, Ui.dp(host, 14), false));
+        // Over live TV, solid, so the picture behind doesn't show through the box.
+        previewBox.setBackground(overlay ? Ui.rounded(0xFF141418, Ui.dp(host, 14), 0, 0)
+                : Ui.glass(host, Ui.PANEL, Ui.dp(host, 14), false));
         int pad = Ui.dp(host, 4);
         previewBox.setPadding(pad, pad, pad, pad);
         previewPlaceholder = new FrameLayout(host);
@@ -272,9 +281,10 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
         previewCh = ch;
         // The channel's logo if it has one, else its number, until the video starts.
         boolean logo = ch.logoUrl != null && !ch.logoUrl.isEmpty();
-        previewLabel.setText(logo ? "" : ch.number);
+        boolean watching = overlay && ch.number.equals(playingNumber);
+        previewLabel.setText(logo ? "" : watching ? ch.number + "\nWatching" : ch.number);
         ImageLoader.load(previewLogo, logo ? ch.logoUrl : null, Ui.dp(host, 240));
-        if (!shown || ch.streamUrl.isEmpty()) return;
+        if (!shown || ch.streamUrl.isEmpty() || watching) return; // already playing behind the guide
         handler.postDelayed(startPreview, PREVIEW_DELAY_MS);
     }
 
@@ -338,7 +348,14 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
     }
 
     /** Opens on host channel at the current time (the player's guide opens on what you're watching). */
+    /** Over live TV: the channel playing behind the guide (its preview would only take another tuner). */
+    private String playingNumber;
+
     public void selectChannel(String number) {
+        if (overlay) {
+            playingNumber = number;
+            stopPreview(); // the guide may already have started previewing this channel while it opened
+        }
         if (rows.isEmpty()) return;
         int row = 0;
         for (int i = 0; i < channels.size(); i++) if (channels.get(i).number.equals(number)) { row = i; break; }
@@ -594,7 +611,7 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
             markRow(row, true);
             scrollToRow(row, animate);
         }
-        if (!overlay) schedulePreview(channels.get(row));
+        schedulePreview(channels.get(row));
         showDetails();
     }
 

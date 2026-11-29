@@ -75,6 +75,7 @@ public final class Apps {
      * the screen that has it: Settings › Security & restrictions › Exit restricted profile.
      */
     public static void exitRestrictedProfile(Activity a) {
+        HomeButtonService.pause(15_000);
         AppLog.i("App", "Exit restricted profile: opening Security & restrictions");
         String where = "Choose Exit restricted profile, then enter the PIN.";
         for (String action : new String[]{Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS}) {
@@ -93,6 +94,8 @@ public final class Apps {
     }
 
     public static void openSystemSettings(Activity a) {
+        HomeButtonService.pause(8000); // Android settings open over the TV's own home screen
+        AppLog.i("App", "Opening Android settings");
         try {
             a.startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {

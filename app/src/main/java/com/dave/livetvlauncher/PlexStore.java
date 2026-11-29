@@ -27,6 +27,13 @@ public final class PlexStore {
     private volatile long loadedAt;
     private volatile boolean loading;
     private volatile long lastRediscover;
+    /** Plex Discover rows, kept for a few hours (they change slowly), and when they were read. */
+    private volatile List<PlexClient.Row> discover = java.util.Collections.emptyList();
+    private volatile long discoverAt;
+    private static final long DISCOVER_MAX_AGE_MS = 3 * 3600_000L;
+
+    /** Read the Discover rows again on the next refresh (after a Watchlist change or switching them on). */
+    public void forgetDiscover() { discoverAt = 0; }
 
     public PlexClient.Library library() { return lib; }
     public String status() { return status; }
@@ -71,9 +78,34 @@ public final class PlexStore {
                 loadedAt = System.currentTimeMillis() - 4 * 60_000L;
             } finally {
                 loading = false;
-                main.post(() -> { for (ChannelStore.Listener l : new ArrayList<>(listeners)) l.onChannelsChanged(); });
+                notifyListeners();
             }
+            loadDiscover(p);
         });
+    }
+
+    private void notifyListeners() {
+        main.post(() -> { for (ChannelStore.Listener l : new ArrayList<>(listeners)) l.onChannelsChanged(); });
+    }
+
+    /** Trending rows and the Watchlist (on the io thread, after the server's own rows are showing). */
+    private void loadDiscover(Prefs p) {
+        PlexClient.Library l = lib;
+        if (l == null) return;
+        if (!p.plexDiscoverRows()) {
+            discover = java.util.Collections.emptyList();
+            if (!l.discover.isEmpty()) { l.discover = discover; notifyListeners(); }
+            return;
+        }
+        if (System.currentTimeMillis() - discoverAt > DISCOVER_MAX_AGE_MS) {
+            // The plex.tv sign-in; links made before it was saved only have the server's token
+            // (the same thing for the server's owner).
+            String user = p.plexUserToken().isEmpty() ? p.plexToken() : p.plexUserToken();
+            discover = new PlexClient(p.clientId()).discoverRows(user, p.plexUrl(), p.plexToken());
+            discoverAt = System.currentTimeMillis();
+        }
+        l.discover = discover;
+        if (!discover.isEmpty()) notifyListeners();
     }
 
     /** Open a movie/episode: in the Plex app (deep link), or in the built-in player. */
@@ -99,9 +131,44 @@ public final class PlexStore {
      * beginning"; otherwise just play it.
      */
     public static void choose(Activity a, android.view.View anchor, PlexClient.Item it) {
+        if ("discover".equals(it.source)) { details(a, it); return; }
         if (it.viewOffsetMs < 60_000L) { open(a, it, true); return; }
         AppMenu.show(a, anchor, new String[]{"Resume from " + clock(it.viewOffsetMs), "Start from the beginning"},
                 new Runnable[]{() -> open(a, it, false), () -> open(a, it, true)});
+    }
+
+    /** A title from Plex Discover that isn't on the server: what it is, and a Watchlist button. */
+    private static void details(Activity a, PlexClient.Item it) {
+        StringBuilder msg = new StringBuilder(it.subtitle);
+        if (!it.rating.isEmpty()) msg.append("  ·  ★ ").append(it.rating);
+        if (!it.summary.isEmpty()) msg.append("\n\n").append(it.summary);
+        msg.append("\n\nNot in your Plex library.");
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a)
+                .setTitle(it.title)
+                .setMessage(msg.toString())
+                .setNegativeButton("Close", null);
+        if (!it.discoverKey.isEmpty()) {
+            b.setPositiveButton(it.onWatchlist ? "Remove from Watchlist" : "Add to Watchlist", (d, w) -> {
+                Prefs p = new Prefs(a);
+                String user = p.plexUserToken().isEmpty() ? p.plexToken() : p.plexUserToken();
+                boolean on = !it.onWatchlist;
+                Context app = a.getApplicationContext();
+                INSTANCE.io.execute(() -> {
+                    try {
+                        new PlexClient(p.clientId()).setOnWatchlist(user, it.discoverKey, on);
+                        AppLog.i("Plex", (on ? "Added to" : "Removed from") + " the Watchlist: " + it.title);
+                        INSTANCE.main.post(() -> Toast.makeText(app, on ? "Added to your Plex Watchlist"
+                                : "Removed from your Plex Watchlist", Toast.LENGTH_SHORT).show());
+                        INSTANCE.forgetDiscover();
+                        INSTANCE.main.post(() -> INSTANCE.refresh(app));
+                    } catch (Exception e) {
+                        AppLog.w("Plex", "Watchlist change failed for " + it.title + " (" + e.getMessage() + ")");
+                        INSTANCE.main.post(() -> Toast.makeText(app, "Couldn't change the Plex Watchlist", Toast.LENGTH_SHORT).show());
+                    }
+                });
+            });
+        }
+        try { b.show(); } catch (Exception ignored) { }
     }
 
     private static String clock(long ms) {

@@ -80,7 +80,7 @@ public final class MediaStore {
         if (all.isEmpty()) return null;
         if (all.size() == 1) return all.get(0);
         PlexClient.Library out = new PlexClient.Library();
-        if (plex != null) { out.machineId = plex.machineId; out.serverName = plex.serverName; }
+        if (plex != null) { out.machineId = plex.machineId; out.serverName = plex.serverName; out.discover = plex.discover; }
         for (PlexClient.Library l : all) {
             out.continueWatching.addAll(l.continueWatching);
             out.recentMovies.addAll(l.recentMovies);

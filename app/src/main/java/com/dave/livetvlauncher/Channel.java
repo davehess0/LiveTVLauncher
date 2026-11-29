@@ -13,6 +13,7 @@ public final class Channel {
     public boolean favorite;       // HDHomeRun: set in the HDHomeRun app; IPTV: starred here (Prefs.iptvFavorites)
     public boolean tunarr;         // from the Tunarr server rather than the antenna tuner
     public boolean iptv;           // from an IPTV (M3U) playlist
+    public String iptvSource = ""; // which IPTV source (Prefs.IptvSource.id)
     public String group = "";      // IPTV group-title
     public String guideId = "";    // IPTV tvg-id, to match the XMLTV guide
     public String guideName = "";  // IPTV tvg-name (or the channel name)

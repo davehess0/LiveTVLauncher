@@ -233,13 +233,7 @@ final class PhoneSetupServer {
                 if (!tunarr.isEmpty() && !tunarr.matches("(?i)^https?://.*")) tunarr = "http://" + tunarr;
                 if (!plex.isEmpty() && !plex.matches("(?i)^https?://.*")) plex = "http://" + plex;
                 if (!plex.isEmpty() && !plex.matches(".*:\\d+/?$")) plex = plex.replaceAll("/+$", "") + ":32400";
-                String iptv = clean(f.get("iptv")), iptvGuide = clean(f.get("iptvguide"));
-                boolean sourcesChanged = !tuner.equals(prefs.tunerIp()) || !tunarr.equals(prefs.tunarrUrl()) || !plex.equals(prefs.plexUrl())
-                        || !iptv.equals(prefs.iptvUrl()) || !iptvGuide.equals(prefs.iptvGuideUrl());
-                if (!iptv.equals(prefs.iptvUrl())) prefs.setIptvHiddenGroups(new java.util.HashSet<>());
-                prefs.setIptvUrl(iptv);
-                prefs.setIptvGuideUrl(iptvGuide);
-                if (sourcesChanged) IptvClient.forgetGuide();
+                boolean sourcesChanged = !tuner.equals(prefs.tunerIp()) || !tunarr.equals(prefs.tunarrUrl()) || !plex.equals(prefs.plexUrl());
                 prefs.setTunerIp(tuner);
                 prefs.setTunarrUrl(tunarr);
                 prefs.setPlexUrl(plex);
@@ -258,10 +252,41 @@ final class PhoneSetupServer {
                 }
                 AppLog.i("PhoneSetup", "Saved from phone: HDHomeRun=" + (tuner.isEmpty() ? "automatic" : tuner)
                         + " · Tunarr=" + (tunarr.isEmpty() ? "off" : tunarr) + " · Plex server=" + (plex.isEmpty() ? "automatic" : plex)
-                        + " · IPTV=" + (iptv.isEmpty() ? "off" : iptv)
                         + " · weather=" + (prefs.weatherPlace().isEmpty() ? "off" : prefs.weatherPlace()));
                 changed(sourcesChanged);
                 return "Saved." + weatherMsg + (sourcesChanged ? " Channels are reloading on the TV." : "");
+            }
+            case "/iptv": {
+                // Add, change or remove one IPTV source.
+                String id = clean(f.get("id")), name = clean(f.get("name")), url = clean(f.get("url")), guide = clean(f.get("guide"));
+                java.util.List<Prefs.IptvSource> all = prefs.iptvSources();
+                Prefs.IptvSource src = null;
+                for (Prefs.IptvSource s : all) if (s.id.equals(id)) src = s;
+                if (f.containsKey("remove")) {
+                    if (src == null) return "That source was already removed.";
+                    all.remove(src);
+                    prefs.setIptvSources(all);
+                    IptvClient.forgetGuide();
+                    AppLog.i("PhoneSetup", "IPTV source removed from phone: " + src.name);
+                    changed(true);
+                    return "Removed " + esc(src.name) + ". Channels are reloading on the TV.";
+                }
+                if (url.isEmpty()) return "Enter the playlist link.";
+                if (src == null) {
+                    src = new Prefs.IptvSource();
+                    src.id = prefs.newIptvSourceId();
+                    all.add(src);
+                } else if (!url.equals(src.url)) {
+                    src.hidden = new java.util.HashSet<>(); // a different playlist: its own groups
+                }
+                src.name = name.isEmpty() ? (all.size() == 1 ? "IPTV" : "IPTV " + all.size()) : name;
+                src.url = url;
+                src.guide = guide;
+                prefs.setIptvSources(all);
+                IptvClient.forgetGuide();
+                AppLog.i("PhoneSetup", "IPTV source saved from phone: " + src.name);
+                changed(true);
+                return "Saved " + esc(src.name) + ". Channels are reloading on the TV.";
             }
             case "/find": {
                 lastFound = HdhrClient.findTuners(prefs.tunerIp());
@@ -419,11 +444,28 @@ final class PhoneSetupServer {
         b.append("<form method=post action='/save'><input type=hidden name=k value='").append(k).append("'>")
          .append(field("HDHomeRun address", "tuner", prefs.tunerIp(), "e.g. 192.168.1.50 — blank = find it automatically"))
          .append(field("Tunarr server", "tunarr", prefs.tunarrUrl(), "e.g. http://192.168.1.50:8000 — blank = off"))
-         .append(field("IPTV playlist (M3U)", "iptv", prefs.iptvUrl(), "e.g. http://provider.example/get.php?username=…&type=m3u_plus — blank = off"))
-         .append(field("IPTV guide (XMLTV)", "iptvguide", prefs.iptvGuideUrl(), "blank = use the playlist's own guide, if any"))
          .append(field("Plex server address", "plex", prefs.plexUrl(), "e.g. http://192.168.1.50:32400 — blank = automatic after linking"))
          .append(field("Weather (ZIP code or city)", "weather", prefs.weatherPlace(), "blank = off"))
          .append("<button>Save</button></form>");
+
+        // IPTV: one form per source, then one to add another.
+        b.append("<h2>IPTV</h2>");
+        for (Prefs.IptvSource s : prefs.iptvSources()) {
+            b.append("<form method=post action='/iptv'><input type=hidden name=k value='").append(k).append("'>")
+             .append("<input type=hidden name=id value='").append(esc(s.id)).append("'>")
+             .append("<p><b>").append(esc(s.name)).append("</b> <span class=dim>")
+             .append(ChannelStore.get().iptvCount(s.id)).append(" channels</span></p>")
+             .append(field("Name", "name", s.name, "e.g. Sports"))
+             .append(field("Playlist (M3U)", "url", s.url, "e.g. http://provider.example/get.php?username=…&type=m3u_plus"))
+             .append(field("Guide (XMLTV)", "guide", s.guide, "blank = use the playlist's own guide, if any"))
+             .append("<button>Save</button><button class=secondary name=remove value=1>Remove</button></form>");
+        }
+        b.append("<form method=post action='/iptv'><input type=hidden name=k value='").append(k).append("'>")
+         .append("<p><b>Add an IPTV source</b></p>")
+         .append(field("Name", "name", "", "e.g. Sports"))
+         .append(field("Playlist (M3U)", "url", "", "e.g. http://provider.example/get.php?username=…&type=m3u_plus"))
+         .append(field("Guide (XMLTV)", "guide", "", "blank = use the playlist's own guide, if any"))
+         .append("<button>Add</button></form>");
 
         b.append("<h2>Jellyfin and Emby</h2>");
         for (String kind : MediaStore.KINDS) {

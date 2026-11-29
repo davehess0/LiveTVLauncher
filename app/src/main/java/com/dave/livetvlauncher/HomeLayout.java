@@ -642,6 +642,12 @@ public abstract class HomeLayout {
             target.addView(section("Recently Added Movies"));
             target.addView(rm);
         }
+        for (PlexClient.Row r : lib.discover) {   // Plex Discover: trending, your Watchlist
+            View v = plexRow(r.items, false, posterWDp);
+            if (v == null) continue;
+            target.addView(section(r.title));
+            target.addView(v);
+        }
     }
 
     protected View appTile(Apps.AppEntry e) {

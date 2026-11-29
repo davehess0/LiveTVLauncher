@@ -49,9 +49,8 @@ final class IptvClient {
     private static final Pattern ATTR = Pattern.compile("([A-Za-z0-9_-]+)=\"([^\"]*)\"");
 
     /** Guide parsed last time, reused for a while (XMLTV files can be tens of MB). */
-    private static String cachedGuideKey;
-    private static long cachedGuideAt;
-    private static Map<String, List<Channel.Airing>> cachedGuide;
+    /** Guide address → {time read, guide}; one per source, so loading several in turn doesn't re-download them. */
+    private static final Map<String, Object[]> guides = new HashMap<>();
     private static final long GUIDE_MAX_AGE_MS = 3 * 3600_000L;
 
     static Result load(String playlistUrl, String guideSetting, Set<String> hiddenGroups, Set<String> takenNumbers) throws Exception {
@@ -131,7 +130,7 @@ final class IptvClient {
     }
 
     /** Clears the guide cache, e.g. after the groups or addresses change. */
-    static synchronized void forgetGuide() { cachedGuide = null; cachedGuideKey = null; }
+    static synchronized void forgetGuide() { guides.clear(); }
 
     private static synchronized void applyGuide(String url, List<Channel> channels) throws Exception {
         // Each key can match several playlist channels (e.g. "US: BBC America" and "BBC America HD").
@@ -147,15 +146,18 @@ final class IptvClient {
             add(byKey, "l:" + loose(ch.name), ch);
         }
         String cacheKey = url + "|" + channels.size();
-        if (cachedGuide == null || !cacheKey.equals(cachedGuideKey) || System.currentTimeMillis() - cachedGuideAt > GUIDE_MAX_AGE_MS) {
+        Object[] hit = guides.get(cacheKey);
+        @SuppressWarnings("unchecked")
+        Map<String, List<Channel.Airing>> cachedGuide = hit == null ? null : (Map<String, List<Channel.Airing>>) hit[1];
+        if (cachedGuide == null || System.currentTimeMillis() - (Long) hit[0] > GUIDE_MAX_AGE_MS) {
             long t0 = System.currentTimeMillis();
             cachedGuide = readGuide(url, byKey.keySet());
-            cachedGuideKey = cacheKey;
-            cachedGuideAt = System.currentTimeMillis();
+            long at = System.currentTimeMillis();
+            guides.put(cacheKey, new Object[]{at, cachedGuide});
             int n = 0;
             for (List<Channel.Airing> l : cachedGuide.values()) n += l.size();
             AppLog.i("IPTV", "Guide: " + n + " airings for " + cachedGuide.size() + " channels in "
-                    + (cachedGuideAt - t0) / 1000 + " s");
+                    + (at - t0) / 1000 + " s");
         }
         long now = System.currentTimeMillis() / 1000L;
         int matched = 0;

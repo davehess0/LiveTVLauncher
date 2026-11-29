@@ -35,15 +35,28 @@ public final class PlexClient {
         public String partKey;         // /library/parts/123/456/file.mkv — direct play
         public long viewOffsetMs;
         public long durationMs;
+        // Plex Discover (source "discover" = a title that isn't on your server)
+        public String summary = "";
+        public String rating = "";      // e.g. "8.1"
+        public String discoverKey = ""; // the title's id in Plex Discover (for the Watchlist)
+        public boolean onWatchlist;
 
         public float progress() {
             return durationMs > 0 ? Math.min(1f, viewOffsetMs / (float) durationMs) : 0f;
         }
     }
 
+    /** A titled row of posters (Plex Discover: "Trending Movies", "Your Plex Watchlist"…). */
+    public static final class Row {
+        public String title = "";
+        public final List<Item> items = new ArrayList<>();
+    }
+
     public static final class Library {
         public final List<Item> continueWatching = new ArrayList<>();
         public final List<Item> recentMovies = new ArrayList<>();
+        /** Plex Discover rows, filled in after the server's own rows. */
+        public volatile List<Row> discover = java.util.Collections.emptyList();
         public String machineId = "";
         public String serverName = "";
     }
@@ -178,6 +191,7 @@ public final class PlexClient {
             it.title = m.optString("title");
             it.subtitle = m.has("year") ? String.valueOf(m.optInt("year")) : "";
         }
+        it.summary = m.optString("summary", "");
         it.viewOffsetMs = m.optLong("viewOffset", 0);
         it.durationMs = m.optLong("duration", 0);
         String thumb = episode ? m.optString("grandparentThumb", m.optString("thumb", "")) : m.optString("thumb", "");
@@ -196,6 +210,145 @@ public final class PlexClient {
             if (parts != null && parts.length() > 0) it.partKey = parts.getJSONObject(0).optString("key", null);
         }
         return it;
+    }
+
+    // ---- Plex Discover (trending, Watchlist) -------------------------------------------------
+
+    /** Plex's online catalog: the Discover rows and the Watchlist in the Plex apps. Not a documented API. */
+    static final String DISCOVER = "https://discover.provider.plex.tv";
+
+    /**
+     * Trending rows and the Watchlist from Plex Discover, signed in as the plex.tv user. Each title that's
+     * on the server (base / serverToken) becomes the server's own item, so it plays straight away; the
+     * rest come back with source "discover" (a details card).
+     */
+    public List<Row> discoverRows(String userToken, String base, String serverToken) {
+        List<Row> out = new ArrayList<>();
+        java.util.Map<String, Item> matched = new java.util.HashMap<>();
+        java.util.Set<String> watchKeys = new java.util.HashSet<>();
+        Row watch = null;
+        try {
+            JSONArray md = mc(request("GET", DISCOVER + "/library/sections/watchlist/all?includeCollections=1"
+                    + "&includeExternalMedia=1&X-Plex-Container-Start=0&X-Plex-Container-Size=40", userToken))
+                    .optJSONArray("Metadata");
+            watch = discoverRow("Your Plex Watchlist", md, base, serverToken, matched);
+            for (Item it : watch.items) {
+                it.onWatchlist = true;
+                if (!it.discoverKey.isEmpty()) watchKeys.add(it.discoverKey);
+            }
+            AppLog.i("Plex", "Discover: Watchlist has " + watch.items.size() + " titles");
+        } catch (Exception e) {
+            AppLog.w("Plex", "Discover: couldn't read the Watchlist (" + e.getMessage() + ")");
+        }
+        try {
+            JSONArray hubs = mc(request("GET", DISCOVER + "/hubs/sections/home?includeMeta=1&count=20", userToken))
+                    .optJSONArray("Hub");
+            StringBuilder names = new StringBuilder();
+            List<JSONObject> picked = new ArrayList<>(), fallback = new ArrayList<>();
+            for (int i = 0; hubs != null && i < hubs.length(); i++) {
+                JSONObject h = hubs.getJSONObject(i);
+                String t = h.optString("title", "");
+                names.append(i == 0 ? "" : ", ").append('"').append(t).append('"');
+                String low = t.toLowerCase(java.util.Locale.US);
+                if (!low.contains("trending") && !low.contains("popular")) continue;
+                // "Trending on Netflix" and the like are per streaming service; Plex's own come first.
+                boolean service = low.contains(" on ") && !low.contains("on plex");
+                (service ? fallback : picked).add(h);
+            }
+            AppLog.i("Plex", "Discover hubs: " + (names.length() == 0 ? "none" : names));
+            if (picked.isEmpty()) picked = fallback;
+            for (JSONObject h : picked) {
+                if (out.size() >= 2) break;
+                JSONArray md = h.optJSONArray("Metadata");
+                String key = h.optString("key", "");
+                if ((md == null || md.length() < 10) && key.startsWith("/")) {
+                    try {
+                        md = mc(request("GET", DISCOVER + key + (key.contains("?") ? "&" : "?") + "count=30", userToken))
+                                .optJSONArray("Metadata");
+                    } catch (Exception e) {
+                        AppLog.w("Plex", "Discover: couldn't open \"" + h.optString("title") + "\" (" + e.getMessage() + ")");
+                    }
+                }
+                Row r = discoverRow(h.optString("title", "Trending"), md, base, serverToken, matched);
+                for (Item it : r.items) if (watchKeys.contains(it.discoverKey)) it.onWatchlist = true;
+                if (r.items.size() >= 3) out.add(r);
+                AppLog.i("Plex", "Discover: \"" + r.title + "\" · " + r.items.size() + " titles");
+            }
+        } catch (Exception e) {
+            AppLog.w("Plex", "Discover: couldn't read the trending rows (" + e.getMessage() + ")");
+        }
+        if (watch != null && !watch.items.isEmpty()) out.add(watch);
+        int own = 0;
+        for (Item it : matched.values()) if (it != null) own++;
+        AppLog.i("Plex", "Discover: " + out.size() + " rows · " + own + " of " + matched.size() + " titles are on your server");
+        return out;
+    }
+
+    private Row discoverRow(String title, JSONArray md, String base, String serverToken, java.util.Map<String, Item> matched) throws Exception {
+        Row r = new Row();
+        r.title = title;
+        for (int i = 0; md != null && i < md.length() && r.items.size() < 30; i++) {
+            JSONObject m = md.getJSONObject(i);
+            String type = m.optString("type", "");
+            if (!"movie".equals(type) && !"show".equals(type)) continue;
+            String guid = m.optString("guid", "");
+            Item own = null;
+            if (!guid.isEmpty() && base != null && !base.isEmpty()) {
+                if (matched.containsKey(guid)) own = matched.get(guid);
+                else {
+                    own = onServer(base, serverToken, guid);
+                    matched.put(guid, own);
+                }
+            }
+            Item it;
+            if (own != null) {
+                it = copy(own);
+                it.subtitle = (it.subtitle.isEmpty() ? "" : it.subtitle + " · ") + "In your library";
+            } else {
+                it = new Item();
+                it.source = "discover";
+                it.title = m.optString("title", "");
+                String year = m.has("year") ? String.valueOf(m.optInt("year")) : "";
+                it.subtitle = year + (year.isEmpty() ? "" : " · ") + ("show".equals(type) ? "TV show" : "Movie");
+                String thumb = m.optString("thumb", "");
+                if (thumb.startsWith("https://") || thumb.startsWith("http://")) it.posterUrl = thumb;
+                String art = m.optString("art", "");
+                if (art.startsWith("https://") || art.startsWith("http://")) it.artUrl = art;
+            }
+            it.discoverKey = m.optString("ratingKey", "");
+            it.summary = m.optString("summary", it.summary);
+            double score = m.optDouble("audienceRating", m.optDouble("rating", 0));
+            if (score > 0) it.rating = String.format(java.util.Locale.US, "%.1f", score);
+            if (!it.title.isEmpty()) r.items.add(it);
+        }
+        return r;
+    }
+
+    /** The server's own copy of a title, by its Plex id (plex://movie/…), or null when it isn't there. */
+    private Item onServer(String base, String token, String guid) {
+        try {
+            base = strip(base);
+            JSONArray md = mc(request("GET", base + "/library/all?guid=" + URLEncoder.encode(guid, "UTF-8"), token))
+                    .optJSONArray("Metadata");
+            if (md == null || md.length() == 0) return null;
+            return item(md.getJSONObject(0), base, token);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Item copy(Item a) {
+        Item b = new Item();
+        b.source = a.source; b.mediaSourceId = a.mediaSourceId; b.ratingKey = a.ratingKey; b.title = a.title;
+        b.subtitle = a.subtitle; b.posterUrl = a.posterUrl; b.artUrl = a.artUrl; b.partKey = a.partKey;
+        b.viewOffsetMs = a.viewOffsetMs; b.durationMs = a.durationMs; b.summary = a.summary;
+        return b;
+    }
+
+    /** Add a Discover title to (or take it off) the plex.tv user's Watchlist. */
+    public void setOnWatchlist(String userToken, String discoverKey, boolean on) throws Exception {
+        request("PUT", DISCOVER + "/actions/" + (on ? "addToWatchlist" : "removeFromWatchlist")
+                + "?ratingKey=" + URLEncoder.encode(discoverKey, "UTF-8"), userToken);
     }
 
     // ---- progress reporting (built-in player) ----------------------------------------------
@@ -317,7 +470,7 @@ public final class PlexClient {
         c.setRequestProperty("X-Plex-Platform", "Android");
         if (token != null) c.setRequestProperty("X-Plex-Token", token);
         try {
-            if ("POST".equals(method)) {
+            if ("POST".equals(method) || "PUT".equals(method)) {
                 c.setDoOutput(true);
                 try (OutputStream o = c.getOutputStream()) { o.write(new byte[0]); }
             }

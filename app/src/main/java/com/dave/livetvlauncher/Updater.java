@@ -67,6 +67,7 @@ final class Updater {
 
     /** Opens the screen where "install unknown apps" is turned on for this app (Android TV has its own). */
     static void openInstallPermission(Context ctx) {
+        HomeButtonService.pause(8000);
         Intent[] tries = {
                 new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         android.net.Uri.parse("package:" + ctx.getPackageName())),

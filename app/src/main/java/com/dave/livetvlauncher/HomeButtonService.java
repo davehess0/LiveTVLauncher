@@ -19,6 +19,15 @@ import java.util.List;
 public final class HomeButtonService extends AccessibilityService {
     private long lastLaunch;
 
+    /**
+     * Until when not to take over. Live TV Home sets it just before opening a system screen itself
+     * (Android settings, Accessibility…): on the Shield those open over the TV's own home screen, which
+     * comes to the front behind them, and taking over then would cover the screen that was asked for.
+     */
+    private static volatile long pausedUntil;
+
+    static void pause(long ms) { pausedUntil = System.currentTimeMillis() + ms; }
+
     @Override protected void onServiceConnected() {
         // Listen only to the other home screens installed here.
         List<String> pkgs = new ArrayList<>();
@@ -38,8 +47,13 @@ public final class HomeButtonService extends AccessibilityService {
         if (!HomeApps.oursEnabled(this)) return;   // Home was handed to another launcher in Settings
         if (!isHomeApp(pkg)) return;
         long now = System.currentTimeMillis();
+        if (now < pausedUntil) {
+            AppLog.i("Home", "Home button: " + pkg + " came up while opening a system screen · left alone");
+            return;
+        }
         if (now - lastLaunch < 1500) return;      // one launch per Home press
         lastLaunch = now;
+        AppLog.i("Home", "Home button: " + pkg + " came up · opening Live TV Home");
         try {
             startActivity(new Intent(this, LauncherActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));

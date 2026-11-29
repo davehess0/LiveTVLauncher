@@ -174,6 +174,19 @@ public final class SettingsActivity extends Activity {
         rendering = false;
     }
 
+    /** Channel counts on the Sources page follow along as playlists finish loading. */
+    private final ChannelStore.Listener channelsLoaded = () -> { if (SOURCES.equals(category) && !isFinishing()) render(); };
+
+    @Override protected void onResume() {
+        super.onResume();
+        ChannelStore.get().addListener(channelsLoaded);
+    }
+
+    @Override protected void onPause() {
+        ChannelStore.get().removeListener(channelsLoaded);
+        super.onPause();
+    }
+
     private View firstRow() {
         for (int i = 0; i < list.getChildCount(); i++) if (list.getChildAt(i).isFocusable()) return list.getChildAt(i);
         return null;
@@ -256,6 +269,7 @@ public final class SettingsActivity extends Activity {
 
     /** The Shield's Display & Sound page (AI-enhanced upscaling, frame-rate and HDR matching). */
     private void openDisplaySettings() {
+        HomeButtonService.pause(8000);
         for (String action : new String[]{android.provider.Settings.ACTION_DISPLAY_SETTINGS, android.provider.Settings.ACTION_SETTINGS}) {
             try {
                 startActivity(new android.content.Intent(action));
@@ -293,18 +307,16 @@ public final class SettingsActivity extends Activity {
             row("Find Tunarr on the network", "Search and pick your Tunarr server", v -> findTunarr());
             row("Tunarr server", prefs.tunarrUrl().isEmpty() ? "Off · click to add" : prefs.tunarrUrl(), v -> askTunarrUrl());
         });
-        group("IPTV", prefs.iptvUrl().isEmpty() ? "Off" : iptvN + " channels · " + shortUrl(prefs.iptvUrl()),
-                prefs.iptvUrl().isEmpty() ? DOT_OFF : iptvN > 0 ? DOT_OK : DOT_WARN, () -> {
-            row("Playlist (M3U)", prefs.iptvUrl().isEmpty() ? "Off · click to add" : shortUrl(prefs.iptvUrl()), v -> askIptv(false));
-            row("Guide (XMLTV)", !prefs.iptvGuideUrl().isEmpty() ? shortUrl(prefs.iptvGuideUrl())
-                    : !IptvClient.xtreamGuide(prefs.iptvUrl()).isEmpty() ? "Automatic (your provider's xmltv.php)"
-                    : "From the playlist, if it names one", v -> askIptv(true));
-            if (!prefs.iptvUrl().isEmpty()) {
-                int groups = ChannelStore.get().iptvGroups().size(), hidden = prefs.iptvHiddenGroups().size();
-                row("Channel groups", groups == 0 ? "None in the playlist"
-                        : (hidden == 0 ? "All " + groups + " shown" : (groups - Math.min(hidden, groups)) + " of " + groups + " shown"),
-                        v -> pickIptvGroups());
+        java.util.List<Prefs.IptvSource> iptvSources = prefs.iptvSources();
+        group("IPTV", iptvSources.isEmpty() ? "Off"
+                        : iptvN + " channels · " + iptvSources.size() + (iptvSources.size() == 1 ? " source" : " sources"),
+                iptvSources.isEmpty() ? DOT_OFF : iptvN > 0 ? DOT_OK : DOT_WARN, () -> {
+            for (Prefs.IptvSource src : iptvSources) {
+                int n = ChannelStore.get().iptvCount(src.id);
+                row(src.name, n + " channels · " + shortUrl(src.url), v -> iptvSourceMenu(src.id));
             }
+            row("Add IPTV source", iptvSources.isEmpty() ? "An M3U playlist (and its guide)" : "Another playlist (and its guide)",
+                    v -> addIptvSource());
         });
         group("Plex", prefs.plexToken().isEmpty() ? "Not connected" : "Connected",
                 prefs.plexToken().isEmpty() ? DOT_OFF : DOT_OK, () -> {
@@ -317,6 +329,13 @@ public final class SettingsActivity extends Activity {
             });
             row("Plex server address", prefs.plexUrl().isEmpty() ? "Automatic after linking" : prefs.plexUrl(),
                     v -> askPlexUrl());
+            row("Trending and Watchlist rows", prefs.plexDiscoverRows()
+                    ? "Shown · popular movies and shows, and your Plex Watchlist" : "Hidden", v -> {
+                prefs.setPlexDiscoverRows(!prefs.plexDiscoverRows());
+                PlexStore.get().forgetDiscover();
+                PlexStore.get().refresh(this);
+                render();
+            });
         });
         for (String kind : MediaStore.KINDS) mediaGroup(kind); // Jellyfin, Emby
         row("Refresh channels & guide", ChannelStore.get().status(), v -> {
@@ -510,7 +529,7 @@ public final class SettingsActivity extends Activity {
         TextView t = Ui.text(this, 16, Ui.TEXT, false);
         t.setSingleLine(false);
         t.setPadding(Ui.dp(this, 28), 0, 0, 0);
-        t.setText("Scan with your phone's camera to set the HDHomeRun, Tunarr and Plex addresses, cameras and weather, "
+        t.setText("Scan with your phone's camera to set the HDHomeRun, Tunarr and Plex addresses, IPTV playlists, cameras and weather, "
                 + "or to send an app update (APK) to the TV.\n\n"
                 + "Your phone must be on the same Wi-Fi.\n\nOr type this into its browser:\n" + url
                 + "\n\nThe page stops working when you close this.");
@@ -758,41 +777,142 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private void askIptv(boolean guide) {
-        EditText in = new EditText(this);
-        in.setHint(guide ? "e.g. http://example.com/epg.xml.gz (blank = from the playlist)"
-                : "e.g. http://example.com/playlist.m3u (blank = off)");
-        in.setText(guide ? prefs.iptvGuideUrl() : prefs.iptvUrl());
-        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    // ---- IPTV sources ----
+
+    private Prefs.IptvSource iptvSource(String id) {
+        for (Prefs.IptvSource s : prefs.iptvSources()) if (s.id.equals(id)) return s;
+        return null;
+    }
+
+    /** Saves one source's changes (or removes it with remove = true) and reloads the channels. */
+    private void saveIptvSource(Prefs.IptvSource changed, boolean remove) {
+        java.util.List<Prefs.IptvSource> all = prefs.iptvSources();
+        boolean found = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (!all.get(i).id.equals(changed.id)) continue;
+            found = true;
+            if (remove) all.remove(i); else all.set(i, changed);
+            break;
+        }
+        if (!found && !remove) all.add(changed);
+        prefs.setIptvSources(all);
+        IptvClient.forgetGuide();
+        ChannelStore.get().refresh(this);
+        render();
+    }
+
+    /** One source: name, playlist, guide, groups, remove. */
+    private void iptvSourceMenu(String id) {
+        Prefs.IptvSource s = iptvSource(id);
+        if (s == null) return;
+        int groups = ChannelStore.get().iptvGroups(id).size(), hidden = s.hidden.size();
+        String guide = !s.guide.isEmpty() ? shortUrl(s.guide)
+                : !IptvClient.xtreamGuide(s.url).isEmpty() ? "Automatic (your provider's xmltv.php)" : "From the playlist, if it names one";
+        String[] items = {
+                "Name:  " + s.name,
+                "Playlist:  " + shortUrl(s.url),
+                "Guide:  " + guide,
+                "Channel groups:  " + (groups == 0 ? "none in the playlist"
+                        : hidden == 0 ? "all " + groups + " shown" : (groups - Math.min(hidden, groups)) + " of " + groups + " shown"),
+                "Remove this source",
+        };
         new AlertDialog.Builder(this)
-                .setTitle(guide ? "IPTV guide (XMLTV)" : "IPTV playlist (M3U)")
-                .setMessage(guide ? "An XMLTV guide file (plain or .gz). Channels are matched by tvg-id, then by name."
-                        : "An M3U / M3U8 playlist link from your IPTV provider (an Xtream get.php?…type=m3u_plus link works too). "
-                        + "Its channels are added after your antenna and Tunarr channels. Tip: setting this from your phone is easier.")
-                .setView(in)
-                .setPositiveButton("Save", (d, w) -> {
-                    String v = in.getText().toString().trim();
-                    if (guide) prefs.setIptvGuideUrl(v);
-                    else {
-                        if (!v.equals(prefs.iptvUrl())) prefs.setIptvHiddenGroups(new java.util.HashSet<>());
-                        prefs.setIptvUrl(v);
+                .setTitle(s.name)
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0: askIptvText(s, "name"); break;
+                        case 1: askIptvText(s, "url"); break;
+                        case 2: askIptvText(s, "guide"); break;
+                        case 3: pickIptvGroups(s); break;
+                        default:
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Remove " + s.name + "?")
+                                    .setMessage("Its channels leave the channel list. (Favorites are kept, in case you add it back.)")
+                                    .setPositiveButton("Remove", (d2, w) -> {
+                                        AppLog.i("Channels", "IPTV source removed: " + s.name);
+                                        saveIptvSource(s, true);
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
                     }
-                    IptvClient.forgetGuide();
-                    ChannelStore.get().refresh(this);
-                    render();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** A new source: its name and playlist (the guide can be set after). */
+    private void addIptvSource() {
+        int count = prefs.iptvSources().size();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 8), p, 0);
+        EditText name = new EditText(this);
+        name.setHint("Name, e.g. Sports");
+        name.setText(count == 0 ? "IPTV" : "IPTV " + (count + 1));
+        name.setSingleLine(true);
+        box.addView(name);
+        EditText url = new EditText(this);
+        url.setHint("Playlist link, e.g. http://example.com/playlist.m3u");
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(url);
+        new AlertDialog.Builder(this)
+                .setTitle("Add IPTV source")
+                .setMessage("An M3U / M3U8 playlist link from an IPTV provider (an Xtream get.php?…type=m3u_plus link works too). "
+                        + "Its channels are added after your other channels. Tip: typing links is easier from your phone.")
+                .setView(box)
+                .setPositiveButton("Add", (d, w) -> {
+                    String u = url.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    Prefs.IptvSource s = new Prefs.IptvSource();
+                    s.id = prefs.newIptvSourceId();
+                    s.name = name.getText().toString().trim().isEmpty() ? "IPTV " + (count + 1) : name.getText().toString().trim();
+                    s.url = u;
+                    AppLog.i("Channels", "IPTV source added: " + s.name);
+                    saveIptvSource(s, false);
+                    Toast.makeText(this, "Loading " + s.name + "…", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    /** Choose which playlist groups (group-title) appear in the channel list. */
-    private void pickIptvGroups() {
-        java.util.List<String> groups = ChannelStore.get().iptvGroups();
+    /** Edit one text setting of a source: "name", "url" (playlist) or "guide". */
+    private void askIptvText(Prefs.IptvSource s, String field) {
+        boolean guide = field.equals("guide"), isName = field.equals("name");
+        EditText in = new EditText(this);
+        in.setHint(isName ? "e.g. Sports" : guide ? "e.g. http://example.com/epg.xml.gz (blank = from the playlist)"
+                : "e.g. http://example.com/playlist.m3u");
+        in.setText(isName ? s.name : guide ? s.guide : s.url);
+        in.setInputType(isName ? InputType.TYPE_CLASS_TEXT : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this)
+                .setTitle(isName ? "Name" : guide ? s.name + " guide (XMLTV)" : s.name + " playlist (M3U)")
+                .setMessage(isName ? "Shown in Settings and the log." : guide
+                        ? "An XMLTV guide file (plain or .gz). Channels are matched by tvg-id, then by name."
+                        : "An M3U / M3U8 playlist link (an Xtream get.php?…type=m3u_plus link works too).")
+                .setView(in)
+                .setPositiveButton("Save", (d, w) -> {
+                    String v = in.getText().toString().trim();
+                    if (isName) { if (!v.isEmpty()) s.name = v; }
+                    else if (guide) s.guide = v;
+                    else {
+                        if (v.isEmpty()) return;
+                        if (!v.equals(s.url)) s.hidden = new java.util.HashSet<>(); // a different playlist: its own groups
+                        s.url = v;
+                    }
+                    saveIptvSource(s, false);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Choose which playlist groups (group-title) of one source appear in the channel list. */
+    private void pickIptvGroups(Prefs.IptvSource src) {
+        java.util.List<String> groups = ChannelStore.get().iptvGroups(src.id);
         if (groups.isEmpty()) {
             Toast.makeText(this, "This playlist has no groups (or hasn't loaded yet).", Toast.LENGTH_LONG).show();
             return;
         }
-        java.util.Set<String> hidden = prefs.iptvHiddenGroups();
+        java.util.Set<String> hidden = src.hidden;
         String[] names = groups.toArray(new String[0]);
         boolean[] shown = new boolean[names.length];
         for (int i = 0; i < names.length; i++) shown[i] = !hidden.contains(names[i]);
@@ -802,11 +922,9 @@ public final class SettingsActivity extends Activity {
                 .setPositiveButton("Save", (d, w) -> {
                     java.util.Set<String> h = new java.util.HashSet<>();
                     for (int i = 0; i < names.length; i++) if (!shown[i]) h.add(names[i]);
-                    prefs.setIptvHiddenGroups(h);
-                    IptvClient.forgetGuide();
-                    ChannelStore.get().refresh(this);
+                    src.hidden = h;
+                    saveIptvSource(src, false);
                     Toast.makeText(this, "Reloading channels…", Toast.LENGTH_SHORT).show();
-                    render();
                 })
                 .setNeutralButton(allTrue(shown) ? "Hide all" : "Show all", null)
                 .setNegativeButton("Cancel", null)
