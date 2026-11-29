@@ -223,6 +223,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
                 .setMessage("Then your remote's Home button opens Live TV Home, and it starts automatically "
                         + "when the device turns on — like a cable box.\n\nYou can change this any time in "
                         + "Android's Home app settings.")
+                // Asked once either way: Android's answer (or what to do instead) comes back in onActivityResult.
                 .setPositiveButton("Set as home", (d, w) -> { prefs.setAskedHome(true); openHomeChooser(); })
                 .setNegativeButton("Not now", (d, w) -> { /* ask again next launch */ })
                 .setNeutralButton("Don't ask again", (d, w) -> prefs.setAskedHome(true));
@@ -231,6 +232,10 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
 
     /** Ask Android to make this the home app (system dialog on Android 10+), or open Home settings. */
     private void openHomeChooser() { HomeApps.requestHome(this); }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (!HomeApps.onResult(this, requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data);
+    }
 
     // Logs display mode changes while the home screen is showing (e.g. the Shield's frame-rate
     // matching switching the TV's signal for the Guide's live preview). Diagnostics only.

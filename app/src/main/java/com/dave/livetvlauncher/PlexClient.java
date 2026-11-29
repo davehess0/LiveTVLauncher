@@ -71,26 +71,69 @@ public final class PlexClient {
         return (t.isEmpty() || "null".equals(t)) ? null : t;
     }
 
-    /** Finds your own server and returns {baseUrl, serverToken}, preferring its LAN address. */
+    /**
+     * Finds a Plex server this account can use and returns {baseUrl, serverToken, serverName}.
+     *
+     * Every connection plex.tv lists is tried until one actually answers: your own servers before ones
+     * shared with you, the home network before the internet, and the secure plex.direct address before
+     * plain http (a server set to "Secure connections: Required" refuses http; one in Docker often
+     * advertises an inside address the TV can't reach). Plex's relay is never used.
+     */
     public String[] findServer(String userToken) throws Exception {
         JSONArray res = new JSONArray(request("GET",
-                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0", userToken));
-        String[] fallback = null;
+                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0&includeIPv6=0", userToken));
+        List<String[]> cands = new ArrayList<>(); // {rank, url, token, name}
+        int servers = 0;
         for (int i = 0; i < res.length(); i++) {
             JSONObject r = res.getJSONObject(i);
             if (!r.optString("provides", "").contains("server")) continue;
+            servers++;
             String token = r.optString("accessToken", userToken);
+            String name = r.optString("name", "Plex");
+            boolean owned = r.optBoolean("owned", false);
             JSONArray conns = r.optJSONArray("connections");
             if (conns == null) continue;
             for (int j = 0; j < conns.length(); j++) {
                 JSONObject c = conns.getJSONObject(j);
-                String url = "http://" + c.optString("address") + ":" + c.optInt("port", 32400);
-                if (c.optBoolean("local", false) && r.optBoolean("owned", false)) return new String[]{url, token};
-                if (fallback == null && c.optBoolean("local", false)) fallback = new String[]{url, token};
+                if (c.optBoolean("relay", false)) continue;
+                boolean local = c.optBoolean("local", false);
+                int rank = (owned ? 0 : 4) + (local ? 0 : 2);
+                String uri = c.optString("uri", "");
+                if (!uri.isEmpty()) cands.add(new String[]{String.valueOf(rank), strip(uri), token, name});
+                String addr = c.optString("address", "");
+                if (!addr.isEmpty()) cands.add(new String[]{String.valueOf(rank + 1), "http://" + addr + ":" + c.optInt("port", 32400), token, name});
             }
         }
-        if (fallback != null) return fallback;
-        throw new Exception("No Plex server found on your home network");
+        cands.sort((a, b) -> Integer.compare(Integer.parseInt(a[0]), Integer.parseInt(b[0])));
+        java.util.Set<String> tried = new java.util.HashSet<>();
+        for (String[] c : cands) {
+            if (!tried.add(c[1])) continue;
+            if (answers(c[1], c[2])) {
+                AppLog.i("Plex", "Using server \"" + c[3] + "\" at " + c[1] + " (tried " + tried.size() + " of " + cands.size() + " addresses)");
+                return new String[]{c[1], c[2], c[3]};
+            }
+        }
+        if (servers == 0) throw new Exception("This Plex account has no servers (sign in as the account that owns or shares the server)");
+        throw new Exception("Found " + servers + (servers == 1 ? " Plex server" : " Plex servers")
+                + " but couldn't reach " + (servers == 1 ? "it" : "any of them") + " from this device");
+    }
+
+    /** True if the server answers at this address within a few seconds. */
+    private boolean answers(String base, String token) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(strip(base) + "/identity").openConnection();
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(4000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("X-Plex-Client-Identifier", clientId);
+            c.setRequestProperty("X-Plex-Product", PRODUCT);
+            c.setRequestProperty("X-Plex-Token", token);
+            int code = c.getResponseCode();
+            c.disconnect();
+            return code == 200;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ---- library ---------------------------------------------------------------------------

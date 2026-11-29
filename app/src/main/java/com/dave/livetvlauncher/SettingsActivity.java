@@ -715,6 +715,11 @@ public final class SettingsActivity extends Activity {
 
     private boolean isRestrictedProfile() { return Apps.isRestrictedProfile(this); }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        if (HomeApps.onResult(this, requestCode, resultCode)) { render(); return; }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
     /** Which launcher the Home button opens: Live TV Home, the original one, or another installed. */
     private void chooseHomeApp() {
         java.util.List<HomeApps.Entry> apps = HomeApps.list(this);
@@ -854,18 +859,20 @@ public final class SettingsActivity extends Activity {
                     String token = pc.checkPin(pin.id);
                     if (token == null) continue;
                     ui.post(() -> msg.setText("Linked. Finding your Plex server…"));
+                    prefs.setPlexUserToken(token);
                     String[] server = pc.findServer(token);
                     prefs.setPlexUrl(server[0]);
                     prefs.setPlexToken(server[1]);
                     ui.post(() -> {
                         dlg.dismiss();
                         PlexStore.get().refresh(this);
-                        Toast.makeText(this, "Plex connected", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Plex connected · " + server[2], Toast.LENGTH_SHORT).show();
                         render();
                     });
                     return;
                 }
             } catch (Exception e) {
+                AppLog.w("Plex", "Linking failed: " + e.getMessage());
                 ui.post(() -> msg.setText("Couldn't link Plex: " + e.getMessage()));
             }
         });

@@ -118,7 +118,7 @@ Every layout now has a **Streaming** row of big app banners. By default it shows
   - **Guide** shows them below the channel list.
   - **Simple** shows Continue watching only.
 
-**Connect Plex:** ⚙ Settings → **Plex** → you'll get a 4-letter code. On your phone, go to `plex.tv/link` and enter it. The launcher then finds your server on your home network automatically. Do this inside the restricted profile if that's where you want the rows, because each profile keeps its own settings. Sign in as the Plex Home user that profile should see.
+**Connect Plex:** ⚙ Settings → **Plex** → you'll get a 4-letter code. On your phone, go to `plex.tv/link` and enter it. The launcher then finds a server that account can use and picks the first address that answers: your own servers before shared ones, the home network before the internet, and Plex's secure address before plain http (so servers set to *Secure connections: Required*, servers in Docker, and servers shared with you all work). If the server's address changes later, it finds it again on its own. If linking fails, the reason shows on screen and in the log. Do this inside the restricted profile if that's where you want the rows, because each profile keeps its own settings. Sign in as the Plex Home user that profile should see.
 
 **Opening a movie** (⚙ Settings → Plex → *Open Plex movies in*):
 - **Built-in player** (default): plays the file directly from your server, with no transcoding, and resumes where you left off. It reports progress back to Plex, so Continue Watching and watched status stay correct. OK = pause, Left = back 10 s, Right = forward 30 s. If a file can't play here (usually audio the device can't decode), the screen says so and **OK opens it in the Plex app** instead.
@@ -149,7 +149,7 @@ Pick a channel and it plays right away in the built-in player, straight from the
 
 **Live preview in the Guide:** when you rest on a channel in the Guide layout for about a second, its preview panel plays that channel live, without sound. The logo shows until the video starts. Channels the device can't decode use VLC, as in the full player. The preview uses one tuner while it plays and gives it back as soon as you open a channel, move to another row or leave the Guide. To turn it off, for example if your tuners are often all busy, go to ⚙ Settings → **Live preview in the guide**.
 
-**Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) also plays the selected channel, muted, in a box next to the show details, after about a second on a channel. It follows the selection, gives the tuner back as soon as you watch something or leave the guide, and uses the same setting. The guide shown over live TV has no preview: the channel you're watching is already playing behind it.
+**Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV has no preview: the channel you're watching is already playing behind it.
 
 **Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered.
 - Antenna channels show their broadcast closed captions.
@@ -229,7 +229,10 @@ The release build is signed with the local debug key so you can sideload it with
 
 ## Setting it as your home screen
 
-The first time you open Live TV Home (on any device where it isn't already the home screen), it asks **"Make Live TV Home your home screen?"** Choose **Set as home** and Android shows its own "Home app" prompt; pick Live TV Home. Then the remote's Home button opens it and it starts when the device turns on. **Not now** asks again next launch; **Don't ask again** stops the prompt. You can always change it later in Android's Settings → Apps → Default apps → Home app.
+The first time you open Live TV Home (on any device where it isn't already the home screen), it asks **"Make Live TV Home your home screen?"** Choose **Set as home** and Android shows its own "Home app" prompt; pick Live TV Home. Then the remote's Home button opens it and it starts when the device turns on. **Not now** asks again next launch; **Don't ask again** stops the prompt. You can do it again any time from ⚙ Settings → System → **Home screen app**.
+
+- If Android's prompt has another launcher selected, select **Live TV Home** first: *Set as default* stays greyed out until you do.
+- If it doesn't work, the app says why and what to do on that device. Some TV builds (Google TV, some Android TV) have no prompt, and the home screen can be set once from a computer with `adb shell cmd role add-role-holder android.app.role.HOME com.dave.livetvlauncher`. Fire TV doesn't allow other home screens, and a restricted profile can't change it (use the main profile).
 
 On a phone or tablet (OnePlus Pad, etc.) that's all you need. On the Shield's **restricted profile**, Android blocks changing the home app, so use the adb steps below instead (run from the main profile).
 

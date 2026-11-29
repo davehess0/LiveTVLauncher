@@ -195,6 +195,9 @@ public final class Prefs {
     public void setPlexUrl(String v) { sp.edit().putString("plexUrl", v == null ? "" : v.trim()).apply(); }
     public String plexToken() { return sp.getString("plexToken", ""); }
     public void setPlexToken(String v) { sp.edit().putString("plexToken", v == null ? "" : v.trim()).apply(); }
+    /** The plex.tv sign-in itself (not the server's token): lets the app find the server again if it moves. */
+    public String plexUserToken() { return sp.getString("plexUserToken", ""); }
+    public void setPlexUserToken(String v) { sp.edit().putString("plexUserToken", v == null ? "" : v.trim()).apply(); }
     // Built-in by default: the Plex app ignores "play this" links and just opens to its home screen.
     public String plexPlayer() { return sp.getString("plexPlayer", PLEX_BUILTIN); }
     public void setPlexPlayer(String v) { sp.edit().putString("plexPlayer", v).apply(); }

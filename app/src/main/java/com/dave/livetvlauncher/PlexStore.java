@@ -26,6 +26,7 @@ public final class PlexStore {
     private volatile String status = "";
     private volatile long loadedAt;
     private volatile boolean loading;
+    private volatile long lastRediscover;
 
     public PlexClient.Library library() { return lib; }
     public String status() { return status; }
@@ -42,12 +43,28 @@ public final class PlexStore {
         if (p.plexUrl().isEmpty() || p.plexToken().isEmpty()) { lib = null; status = "Plex not connected"; return; }
         if (loading) return;
         loading = true;
-        final String base = p.plexUrl(), token = p.plexToken(), cid = p.clientId();
+        final String base = p.plexUrl(), token = p.plexToken(), cid = p.clientId(), user = p.plexUserToken();
         io.execute(() -> {
             try {
-                lib = new PlexClient(cid).load(base, token);
+                PlexClient pc = new PlexClient(cid);
+                try {
+                    lib = pc.load(base, token);
+                } catch (Exception first) {
+                    // The server may have a new address (or need its secure one): look it up again, at most
+                    // every 10 minutes, with the saved plex.tv sign-in.
+                    long now = System.currentTimeMillis();
+                    if (user.isEmpty() || now - lastRediscover < 10 * 60_000L) throw first;
+                    lastRediscover = now;
+                    AppLog.w("Plex", "Server at " + base + " didn't answer (" + first.getClass().getSimpleName() + "); looking it up again");
+                    String[] s = pc.findServer(user);
+                    p.setPlexUrl(s[0]);
+                    p.setPlexToken(s[1]);
+                    lib = pc.load(s[0], s[1]);
+                }
                 status = lib.serverName;
                 loadedAt = System.currentTimeMillis();
+                AppLog.i("Plex", "Loaded " + lib.serverName + ": " + lib.continueWatching.size() + " continue watching, "
+                        + lib.recentMovies.size() + " recent movies");
             } catch (Exception e) {
                 AppLog.e("Plex", "Library refresh failed", e);
                 status = "Can't reach Plex server";

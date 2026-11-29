@@ -99,27 +99,99 @@ final class HomeApps {
         requestHome(a);
     }
 
-    /** Ask Android to make this the home app (system dialog on Android 10+), or open Home settings. */
+    static final int REQUEST_HOME = 4242;
+
+    /** True if this app is the home screen now. */
+    static boolean isHome(Context c) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                android.app.role.RoleManager rm = (android.app.role.RoleManager) c.getSystemService(Context.ROLE_SERVICE);
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME))
+                    return rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
+            } catch (Exception ignored) { }
+        }
+        return c.getPackageName().equals(currentPackage(c));
+    }
+
+    /**
+     * Ask Android to make this the home app. On Android 10+ that's Android's own "Set as default home"
+     * prompt; the answer comes back in {@link #onResult}. Many TV builds (Google TV, some Android TV) have
+     * no such prompt and say no straight away; then the user is told what does work on that device.
+     */
     static void requestHome(Activity a) {
+        if (isHome(a)) {
+            Toast.makeText(a, "Live TV Home is already your home screen.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try {
                 android.app.role.RoleManager rm = (android.app.role.RoleManager) a.getSystemService(Context.ROLE_SERVICE);
-                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
-                        && !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
+                boolean available = rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME);
+                AppLog.i("Home", "Asking Android to make Live TV Home the home screen (home role available: " + available + ")");
+                if (available) {
                     // Must be "for result": Android's prompt needs to know which app is asking, or it
                     // silently cancels.
-                    a.startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 4242);
+                    a.startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), REQUEST_HOME);
+                    // Asked again, Android's prompt has the current launcher selected and "Set as default"
+                    // greyed out until Live TV Home is picked, which is easy to miss with a remote.
+                    Toast.makeText(a, "Select Live TV Home, then Set as default.", Toast.LENGTH_LONG).show();
                     return;
                 }
-            } catch (Exception ignored) {
-                // Fall back to the settings screen below.
+            } catch (Exception e) {
+                AppLog.w("Home", "Couldn't ask for the home role (" + e.getClass().getSimpleName() + ")");
             }
         }
         try {
             a.startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
+            AppLog.i("Home", "Opened Android's Home app settings");
         } catch (Exception e) {
-            Toast.makeText(a, "Press Home and choose Live TV Home (Always). A restricted profile can't change "
-                    + "this; use the main profile.", Toast.LENGTH_LONG).show();
+            explain(a);
         }
+    }
+
+    /** Android's answer to {@link #requestHome}. Returns true if it was that request. */
+    static boolean onResult(Activity a, int requestCode, int resultCode) {
+        if (requestCode != REQUEST_HOME) return false;
+        if (isHome(a)) {
+            AppLog.i("Home", "Live TV Home is now the home screen");
+            Toast.makeText(a, "Live TV Home is now your home screen.", Toast.LENGTH_LONG).show();
+            return true;
+        }
+        AppLog.w("Home", "Android didn't make Live TV Home the home screen (result " + resultCode
+                + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE + ")");
+        explain(a);
+        return true;
+    }
+
+    /** What does work on this kind of device, when Android's own prompt isn't available or said no. */
+    static void explain(Activity a) {
+        String adb = "adb shell cmd role add-role-holder android.app.role.HOME " + a.getPackageName();
+        String msg;
+        if (Apps.isRestrictedProfile(a)) {
+            msg = "A restricted profile can't change the home screen. Switch to the main profile, open Live TV Home "
+                    + "from the apps row there and choose Set as home.";
+        } else if ("Amazon".equalsIgnoreCase(android.os.Build.MANUFACTURER)) {
+            msg = "Fire TV doesn't let other apps be the home screen. Open Live TV Home from Your Apps instead.";
+        } else if (installed(a, "com.google.android.apps.tv.launcherx")) {
+            msg = "Google TV doesn't have a setting to change the home screen. It can be done once from a computer "
+                    + "on the same network, with Android's adb tool:\n\n    " + adb
+                    + "\n\nUntil then, open Live TV Home from the apps row.";
+        } else {
+            msg = "Live TV Home isn't the home screen yet (Android's prompt was cancelled, or this device doesn't offer it). Try this:\n\n"
+                    + "1. Choose Set as home again. In Android's prompt, select Live TV Home first (Set as default stays "
+                    + "greyed out until you do), and leave Don't ask again unticked.\n\n"
+                    + "2. Press Home on the remote. If Android asks which app to use, choose Live TV Home, then Always.\n\n"
+                    + "3. If Home goes straight to the old home screen, it can be set once from a computer on the same "
+                    + "network, with Android's adb tool:\n\n    " + adb;
+        }
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("Set Live TV Home as the home screen")
+                .setMessage(msg)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private static boolean installed(Context c, String pkg) {
+        try { c.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 }

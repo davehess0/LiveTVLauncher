@@ -144,18 +144,17 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
             header.addView(new View(host), Ui.lpWeight(0, 1, 1));
             clock = Ui.text(host, 20, Ui.TEXT, true);
             header.addView(clock);
-            root.addView(header);
-            if (prefs.livePreview()) {
-                // Details on the left, a 16:9 muted preview of the selected channel on the right.
-                LinearLayout top = new LinearLayout(host);
-                top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(details, Ui.lpWeight(0, -1, 1));
-                int ph = Ui.dp(host, 172), pw = Math.round(ph * 16f / 9f);
-                top.addView(buildPreview(), Ui.margins(Ui.lp(pw, ph), Ui.dp(host, 20), 0, 0, 0));
-                root.addView(top, Ui.margins(Ui.lp(-1, Ui.dp(host, 180)), 0, Ui.dp(host, 4), 0, Ui.dp(host, 4)));
-            } else {
-                root.addView(details, Ui.lp(-1, Ui.dp(host, 132)));
-            }
+            // Title, clock and the selected show's details on the left; a 16:9 muted preview of the
+            // selected channel always in the top right corner.
+            LinearLayout left = new LinearLayout(host);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.addView(header);
+            left.addView(details, Ui.lpWeight(-1, 0, 1));
+            LinearLayout top = new LinearLayout(host);
+            int ph = Ui.dp(host, 196), pw = Math.round(ph * 16f / 9f);
+            top.addView(left, Ui.lpWeight(0, -1, 1));
+            top.addView(buildPreview(), Ui.margins(Ui.lp(pw, ph), Ui.dp(host, 24), 0, 0, 0));
+            root.addView(top, Ui.margins(Ui.lp(-1, ph), 0, 0, 0, Ui.dp(host, 8)));
             panel = root;
         } else {
             // Over live video: details at the top left on a fade, so the picture still shows top right.
