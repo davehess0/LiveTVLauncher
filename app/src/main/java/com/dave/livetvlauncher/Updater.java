@@ -126,21 +126,40 @@ final class Updater {
         r.version = o.optString("tag_name", "").replaceFirst("^[vV]", "");
         r.notes = o.optString("body", "").trim();
         JSONArray assets = o.optJSONArray("assets");
-        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
+        int bestRank = Integer.MAX_VALUE;
         for (int i = 0; assets != null && i < assets.length(); i++) {
             JSONObject a = assets.getJSONObject(i);
             String name = a.optString("name", "");
             if (!name.toLowerCase(java.util.Locale.US).endsWith(".apk")) continue;
-            // Prefer the APK built for this device's processor; otherwise the first APK.
-            boolean better = r.apkUrl.isEmpty() || (!abi.isEmpty() && name.contains(abi) && !r.apkName.contains(abi));
-            if (better) {
+            // The APK for this device's processor: 64-bit ARM, or 32-bit ARM on the many TVs and boxes
+            // that run 32-bit Android. Android lists the processor types it runs best first.
+            int rank = abiRank(name);
+            if (rank < bestRank) {
+                bestRank = rank;
                 r.apkUrl = a.optString("browser_download_url", "");
                 r.apkApiUrl = a.optString("url", "");
                 r.apkName = name;
                 r.apkSize = a.optLong("size", 0);
             }
         }
+        AppLog.i("Update", "Release " + r.version + ": picked " + r.apkName + " for " + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
         return r;
+    }
+
+    /**
+     * How well an APK (by its file name, e.g. app-armeabi-v7a-release.apk) suits this device: its
+     * position in Build.SUPPORTED_ABIS, lower is better. One that names none of them (a single
+     * universal APK) comes next, then the 64-bit ARM one (it also runs under the emulator's ARM
+     * translation), and last one built for a processor this device can't run.
+     */
+    static int abiRank(String apkName) {
+        String[] abis = Build.SUPPORTED_ABIS;
+        for (int i = 0; i < abis.length; i++) if (apkName.contains(abis[i])) return i;
+        String[] known = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"};
+        boolean namesOne = false;
+        for (String k : known) if (apkName.contains(k)) namesOne = true;
+        if (!namesOne) return 100;
+        return apkName.contains("arm64-v8a") ? 200 : 300;
     }
 
     /** GitHub returns 404 both for "no releases yet" and for a private repository. */
@@ -246,6 +265,8 @@ final class Updater {
         if (!ctx.getPackageName().equals(got.packageName)) return "That APK is a different app (" + got.packageName + "), not Live TV Home.";
         PackageInfo mine;
         try { mine = pm.getPackageInfo(ctx.getPackageName(), flags); } catch (Exception e) { return null; }
+        String abiProblem = abiProblem(apk);
+        if (abiProblem != null) return abiProblem;
         if (got.getLongVersionCode() < mine.getLongVersionCode())
             return "That APK is an older version (" + got.versionName + ") than the one installed (" + mine.versionName + ").";
         byte[][] a = certs(got), b = certs(mine);
@@ -255,6 +276,25 @@ final class Updater {
                     + "Build the update on the same computer as the installed copy (each computer's debug key differs), "
                     + "or uninstall this app first (its settings would be lost).";
         return null;
+    }
+
+    /** A message if the APK's built-in code is only for processors this device can't run, else null. */
+    static String abiProblem(File apk) {
+        java.util.Set<String> inApk = new java.util.HashSet<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk)) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+            while (en.hasMoreElements()) {
+                String n = en.nextElement().getName();
+                if (n.startsWith("lib/") && n.indexOf('/', 4) > 4) inApk.add(n.substring(4, n.indexOf('/', 4)));
+            }
+        } catch (Exception e) {
+            return null; // let the installer decide
+        }
+        if (inApk.isEmpty()) return null;
+        for (String abi : Build.SUPPORTED_ABIS) if (inApk.contains(abi)) return null;
+        String want = java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a") ? "arm64-v8a" : "armeabi-v7a";
+        return "That APK is built for " + String.join(", ", inApk) + " processors, which this device can't run. "
+                + "Use app-" + want + "-release.apk from the same release instead.";
     }
 
     @SuppressWarnings("deprecation")

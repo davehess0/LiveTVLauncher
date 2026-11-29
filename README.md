@@ -223,7 +223,12 @@ Pick one:
 - **GitHub Actions:** push this folder to a repo. `.github/workflows/build.yml` builds `LiveTVLauncher-apk` as a downloadable workflow artifact.
 - **Command line** (with the Android SDK installed): `./gradlew assembleRelease`
 
-Because VLC's engine is large, a build makes only one APK, for 64-bit ARM: `app-arm64-v8a-release.apk` (about 59 MB). It's for the **NVIDIA Shield, OnePlus Pad** and most current devices. It also runs in the Android emulator, which translates ARM apps. To build for other processors too, add `armeabi-v7a` or `x86_64` to the `splits` list in `app/build.gradle`.
+Because VLC's engine is large, a build makes one APK per processor type instead of one that holds both:
+
+- `app-arm64-v8a-release.apk` (64-bit, about 59 MB): **NVIDIA Shield, OnePlus Pad**, most phones and tablets, and the Android emulator (which translates ARM apps).
+- `app-armeabi-v7a-release.apk` (32-bit, about 45 MB): many TVs and streaming boxes run 32-bit Android even on a 64-bit chip, such as **Onn** boxes, **Chromecast with Google TV** and many **Sony** TVs. The 64-bit APK won't install on those ("App not installed").
+
+Not sure which one? Try the 64-bit APK first, and if Android says *App not installed*, use the 32-bit one. Updates from inside the app pick the right one for you automatically, and the phone page's **Install an update** says so if you send the wrong one.
 
 Ready-made APKs are attached to this repo's GitHub Releases.
 
