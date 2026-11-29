@@ -180,6 +180,7 @@ public final class PlayerActivity extends Activity {
                 spinner.setVisibility(View.GONE);
                 error.setVisibility(View.GONE);
                 retries = 0;
+                if (multi()) { applyAudio(); applyMulti(); } // VLC's own screen: place it and set its sound
                 if (tuneStartedAt > 0) {
                     AppLog.i("Player", (plexMode ? serverName() + " item" : "Channel " + nums[index]) + " playing in VLC after "
                             + (System.currentTimeMillis() - tuneStartedAt) + " ms");
@@ -208,6 +209,7 @@ public final class PlayerActivity extends Activity {
         });
         vlc.setSubtitles(subsOn);
         view.setVisibility(View.INVISIBLE);
+        if (multi()) root.post(this::applyMulti);
         if (player != null) player.stop();
     }
 
@@ -568,7 +570,14 @@ public final class PlayerActivity extends Activity {
         guideList.setAdapter(new ChannelGuideAdapter());
         guideList.setOnItemClickListener((parent, v, pos, id) -> {
             hideChannelGuide();
-            if (pos != index) tune(pos, true); else showBanner();
+            if (multi()) tuneActiveTo(pos);
+            else if (pos != index) tune(pos, true); else showBanner();
+        });
+        // Hold OK on a channel: Watch, or Watch side by side (two channels at once).
+        guideList.setOnItemLongClickListener((parent, v, pos, id) -> {
+            bumpGuideTimer();
+            channelMenu(v, pos);
+            return true;
         });
         guideList.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View v, int pos, long id) {
@@ -1448,6 +1457,7 @@ public final class PlayerActivity extends Activity {
     }
 
     private void releasePlayback() {
+        releaseSecond();
         releaseVlc();
         if (player != null) {
             view.setPlayer(null);
@@ -1971,7 +1981,298 @@ public final class PlayerActivity extends Activity {
         if (previousIndex >= 0) tune(previousIndex, true);
     }
 
+    // ---- Two channels at once (game days) ----
+    // The second screen plays straight from the tuner (no pause / rewind). Only the screen with the
+    // sound responds to channel changes; Left / Right pick it, OK switches side by side ↔ picture in
+    // picture, Back closes the other screen.
+
+    private androidx.media3.exoplayer.ExoPlayer second;
+    private PlayerView secondView;
+    private VlcEngine secondVlc;
+    private int secondIndex = -1;
+    private boolean secondActive, pip;
+    private TextView mainTag, secondTag;
+
+    private boolean multi() { return secondIndex >= 0; }
+    private View mainVideo() { return vlc != null ? vlc.view() : view; }
+    private View secondVideo() { return secondVlc != null ? secondVlc.view() : secondView; }
+
+    /** Hold OK on a channel in the list. */
+    private void channelMenu(View row, int pos) {
+        List<String> labels = new java.util.ArrayList<>();
+        List<Runnable> acts = new java.util.ArrayList<>();
+        if (!multi()) {
+            labels.add("Watch " + nums[pos]);
+            acts.add(() -> { hideChannelGuide(); if (pos != index) tune(pos, true); else showBanner(); });
+            if (pos != index) {
+                labels.add("Watch side by side");
+                acts.add(() -> startSecond(pos));
+            }
+        } else {
+            labels.add("Watch on the 🔊 screen");
+            acts.add(() -> { hideChannelGuide(); tuneActiveTo(pos); });
+            labels.add("Watch on the other screen");
+            acts.add(() -> {
+                hideChannelGuide();
+                if (secondActive) { if (pos != secondIndex) tune(pos, true); }
+                else if (pos != index) tuneSecond(pos);
+            });
+        }
+        AppMenu.show(this, row, labels.toArray(new String[0]), acts.toArray(new Runnable[0]));
+    }
+
+    private void startSecond(int pos) {
+        hideChannelGuide();
+        if (pos == index) return;
+        secondIndex = pos;
+        secondActive = false;
+        pip = false;
+        secondView = new PlayerView(this);
+        secondView.setUseController(false);
+        secondView.setShutterBackgroundColor(0xFF000000);
+        if (secondView.getVideoSurfaceView() instanceof android.view.SurfaceView)
+            ((android.view.SurfaceView) secondView.getVideoSurfaceView()).setZOrderMediaOverlay(true); // above the big screen in PiP
+        root.addView(secondView, 1, new FrameLayout.LayoutParams(1, 1));
+        mainTag = tag();
+        secondTag = tag();
+        root.addView(mainTag, 2);
+        root.addView(secondTag, 3);
+        layerViews();
+        AppLog.i("Player", "Side by side: " + nums[index] + " + " + nums[pos]);
+        playSecond();
+        handler.removeCallbacks(hideBanner);
+        banner.setAlpha(0f);
+        root.post(this::applyMulti);
+        android.widget.Toast.makeText(this, "◀ ▶ choose the sound · OK picture in picture · Back closes one",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Drawing order in two-screen mode, whatever order the views were added in (VLC adds its own view
+     * later): the big screen, then the small one, then the labels, then everything else on top.
+     */
+    private void layerViews() {
+        View other = secondVideo();
+        if (other != null) other.setTranslationZ(1);
+        if (mainTag != null) mainTag.setTranslationZ(2);
+        if (secondTag != null) secondTag.setTranslationZ(2);
+        for (View v : new View[]{banner, controls, error, spinner, entry, alertBanner, guide, guideInfo, guideClock, fullGuide})
+            if (v != null) v.setTranslationZ(3);
+    }
+
+    private TextView tag() {
+        TextView t = Ui.text(this, 15, Ui.TEXT, true);
+        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 12), Ui.dp(this, 5));
+        t.setBackground(Ui.rounded(0xB30A0A0C, Ui.dp(this, 14), 0, 0));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** The second screen's player (VLC for formats the device can't decode, as for the main one). */
+    private void playSecond() {
+        releaseSecondPlayers();
+        final int pos = secondIndex;
+        final String url = urls[pos];
+        if (vlcSources.contains(sourceOf(url))) { playSecondVlc(url); return; }
+        second = new ExoPlayer.Builder(this).build();
+        second.addListener(new Player.Listener() {
+            @Override public void onTracksChanged(Tracks t) {
+                if (secondIndex != pos || second == null) return;
+                if (t.containsType(C.TRACK_TYPE_VIDEO) && !t.isTypeSupported(C.TRACK_TYPE_VIDEO)) {
+                    vlcSources.add(sourceOf(url));
+                    playSecondVlc(url);
+                }
+            }
+            @Override public void onPlayerError(PlaybackException e) {
+                if (secondIndex != pos) return;
+                AppLog.w("Player", "Second screen " + nums[pos] + " didn't play (" + e.getErrorCodeName() + ")");
+                android.widget.Toast.makeText(PlayerActivity.this, "Couldn't play " + nums[pos]
+                        + " on the second screen. All tuners may be in use.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        secondView.setPlayer(second);
+        MediaItem.Builder mi = new MediaItem.Builder().setUri(url);
+        if (url.toLowerCase(java.util.Locale.US).contains("m3u8")) mi.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
+        second.setMediaItem(mi.build());
+        second.prepare();
+        second.setPlayWhenReady(true);
+        applyAudio();
+    }
+
+    private void playSecondVlc(String url) {
+        if (second != null) { secondView.setPlayer(null); second.release(); second = null; }
+        secondView.setVisibility(View.GONE);
+        final int pos = secondIndex;
+        secondVlc = new VlcEngine(this, root, 1, new VlcEngine.Listener() {
+            @Override public void onPlaying() { applyAudio(); }
+            @Override public void onBuffering(boolean b) { }
+            @Override public void onError(String why) {
+                if (secondIndex == pos) android.widget.Toast.makeText(PlayerActivity.this, "Couldn't play " + nums[pos]
+                        + " on the second screen.", android.widget.Toast.LENGTH_LONG).show();
+            }
+            @Override public void onEnded() { }
+        }, true);
+        secondVlc.play(url, 0);
+        layerViews();
+        applyAudio();
+        applyMulti();
+    }
+
+    private void releaseSecondPlayers() {
+        if (second != null) { secondView.setPlayer(null); second.release(); second = null; }
+        if (secondVlc != null) { secondVlc.release(); secondVlc = null; }
+        if (secondView != null) secondView.setVisibility(View.VISIBLE);
+    }
+
+    /** Close the second screen (and its tuner). */
+    private void releaseSecond() {
+        if (!multi() && secondView == null) return;
+        releaseSecondPlayers();
+        if (secondView != null) { root.removeView(secondView); secondView = null; }
+        if (mainTag != null) { root.removeView(mainTag); mainTag = null; }
+        if (secondTag != null) { root.removeView(secondTag); secondTag = null; }
+        secondIndex = -1;
+        secondActive = false;
+        pip = false;
+        applyMulti();
+        applyAudio();
+    }
+
+    /** Back in two-screen mode: the screen with the sound goes full screen, the other closes. */
+    private void closeOther() {
+        if (secondActive) {
+            int ch = secondIndex;
+            releaseSecond();
+            tune(ch, true);
+        } else {
+            releaseSecond();
+            showBanner();
+        }
+        AppLog.i("Player", "Back to one screen: " + nums[index]);
+    }
+
+    /** Only the screen with the sound plays audio. */
+    private void applyAudio() {
+        boolean mainSound = !multi() || !secondActive;
+        if (player != null) player.setVolume(mainSound ? 1f : 0f);
+        if (vlc != null) vlc.setMuted(!mainSound);
+        if (second != null) second.setVolume(secondActive ? 1f : 0f);
+        if (secondVlc != null) secondVlc.setMuted(!secondActive);
+    }
+
+    /** Places the two screens (side by side, or picture in picture) and marks the one with the sound. */
+    private void applyMulti() {
+        View main = mainVideo();
+        if (!multi()) {
+            main.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+            if (main instanceof FrameLayout) ((FrameLayout) main).setForeground(null);
+            return;
+        }
+        int W = root.getWidth(), H = root.getHeight();
+        if (W == 0) { root.post(this::applyMulti); return; }
+        View other = secondVideo();
+        int gap = Ui.dp(this, 16), m = Ui.dp(this, 40);
+        FrameLayout.LayoutParams a, b, ta, tb;
+        if (!pip) {
+            int w = (W - 3 * gap) / 2, h = w * 9 / 16;
+            a = new FrameLayout.LayoutParams(w, h, Gravity.CENTER_VERTICAL | Gravity.START);
+            a.leftMargin = gap;
+            b = new FrameLayout.LayoutParams(w, h, Gravity.CENTER_VERTICAL | Gravity.END);
+            b.rightMargin = gap;
+            ta = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            ta.setMargins(gap, (H - h) / 2 - Ui.dp(this, 44), 0, 0);
+            tb = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            tb.setMargins(2 * gap + w, (H - h) / 2 - Ui.dp(this, 44), 0, 0);
+        } else {
+            int w = Math.round(W * 0.33f), h = w * 9 / 16;
+            a = new FrameLayout.LayoutParams(-1, -1);
+            b = new FrameLayout.LayoutParams(w, h, Gravity.BOTTOM | Gravity.END);
+            b.setMargins(0, 0, m, m);
+            ta = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            ta.setMargins(m, Ui.dp(this, 28), 0, 0);
+            tb = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            tb.setMargins(0, 0, m, m + h + Ui.dp(this, 8));
+        }
+        main.setLayoutParams(a);
+        if (other != null) other.setLayoutParams(b);
+        if (mainTag != null) mainTag.setLayoutParams(ta);
+        if (secondTag != null) secondTag.setLayoutParams(tb);
+        // The screen with the sound gets an outline.
+        android.graphics.drawable.GradientDrawable on = new android.graphics.drawable.GradientDrawable();
+        on.setStroke(Ui.dp(this, 4), Ui.ACCENT);
+        on.setColor(0);
+        if (main instanceof FrameLayout) ((FrameLayout) main).setForeground(!secondActive && !pip ? on : null);
+        if (other instanceof FrameLayout) ((FrameLayout) other).setForeground(secondActive ? on : null);
+        updateTags();
+    }
+
+    private void updateTags() {
+        if (!multi() || mainTag == null) return;
+        long now = System.currentTimeMillis() / 1000L;
+        mainTag.setText(tagText(index, !secondActive, now));
+        mainTag.setTextColor(secondActive ? Ui.SUB : Ui.TEXT);
+        secondTag.setText(tagText(secondIndex, secondActive, now));
+        secondTag.setTextColor(secondActive ? Ui.TEXT : Ui.SUB);
+    }
+
+    private String tagText(int i, boolean sound, long now) {
+        Channel ch = ChannelStore.get().byNumber(nums[i]);
+        Channel.Airing a = ch != null ? ch.now(now) : null;
+        return (sound ? "🔊  " : "") + nums[i] + "  " + names[i] + (a != null ? "  ·  " + a.title : "");
+    }
+
+    /** Left / Right: which screen has the sound (and takes channel changes). */
+    private void setActive(boolean secondSide) {
+        if (secondActive == secondSide) return;
+        secondActive = secondSide;
+        applyAudio();
+        applyMulti();
+    }
+
+    private void toggleLayout() {
+        pip = !pip;
+        applyMulti();
+    }
+
+    /** Channel up / down on the screen with the sound. */
+    private void tuneActive(int delta) {
+        int n = nums.length;
+        if (!secondActive) {
+            int i = (index + delta + n) % n;
+            if (i == secondIndex) i = (i + delta + n) % n;
+            tune(i, true);
+        } else {
+            int i = (secondIndex + delta + n) % n;
+            if (i == index) i = (i + delta + n) % n;
+            tuneSecond(i);
+        }
+    }
+
+    private void tuneActiveTo(int i) {
+        if (secondActive) { if (i != secondIndex) tuneSecond(i); }
+        else if (i != index) tune(i, true);
+        updateTags();
+    }
+
+    private void tuneSecond(int i) {
+        if (i == index) {
+            android.widget.Toast.makeText(this, nums[i] + " is already on the other screen", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        secondIndex = i;
+        AppLog.i("Player", "Second screen: " + nums[i] + " " + names[i]);
+        playSecond();
+        applyMulti();
+    }
+
+    @Override public void onBackPressed() {
+        if (!plexMode && multi()) { closeOther(); return; }
+        super.onBackPressed();
+    }
+
     private void showBanner() {
+        if (multi()) { updateTags(); applyMulti(); applyAudio(); return; } // each screen has its own label
         boolean paused = (player != null || vlc != null) && !wantPlay();
         long behind = behindLiveMs();
         Channel ch = ChannelStore.get().byNumber(nums[index]);
@@ -2010,11 +2311,11 @@ public final class PlayerActivity extends Activity {
         entry.setVisibility(View.GONE);
         if (t.isEmpty()) return;
         for (int i = 0; i < nums.length; i++) {
-            if (nums[i].replaceAll("[^0-9]", "").equals(t) || nums[i].equals(t)) { tune(i, true); return; }
+            if (nums[i].replaceAll("[^0-9]", "").equals(t) || nums[i].equals(t)) { if (multi()) tuneActiveTo(i); else tune(i, true); return; }
         }
         // No exact match: take the first channel whose major number matches ("5" -> 5.1).
         for (int i = 0; i < nums.length; i++) {
-            if (nums[i].split("[.\\-]")[0].equals(t)) { tune(i, true); return; }
+            if (nums[i].split("[.\\-]")[0].equals(t)) { if (multi()) tuneActiveTo(i); else tune(i, true); return; }
         }
         entry.setText(t + " ?");
         entry.setVisibility(View.VISIBLE);
@@ -2035,6 +2336,24 @@ public final class PlayerActivity extends Activity {
             return true;
         }
         if (plexMode) return onPlexKey(keyCode) || super.onKeyDown(keyCode, event);
+        if (multi()) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_LEFT: setActive(false); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: setActive(true); return true;
+                case KeyEvent.KEYCODE_CHANNEL_UP:
+                case KeyEvent.KEYCODE_PAGE_UP: tuneActive(1); return true;
+                case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                case KeyEvent.KEYCODE_PAGE_DOWN: tuneActive(-1); return true;
+                case KeyEvent.KEYCODE_LAST_CHANNEL: return true;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
+                    if (secondActive) return true; // the second screen has no pause / rewind
+                    break;
+                default: break;
+            }
+        }
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
             if (typed.length() < 5) typed.append((char) ('0' + keyCode - KeyEvent.KEYCODE_0));
             entry.setText(typed);
@@ -2110,7 +2429,7 @@ public final class PlayerActivity extends Activity {
             toggleSubtitles();
             return true;
         }
-        if (!plexMode && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+        if (!plexMode && !multi() && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
             leftHeld = true;
             lastChannel();
             return true;
@@ -2123,11 +2442,13 @@ public final class PlayerActivity extends Activity {
             okTracking = false;
             if (!okHeld && !event.isCanceled()) {
                 if (plexMode) onPlexKey(KeyEvent.KEYCODE_DPAD_CENTER);
+                else if (multi()) toggleLayout();
                 else togglePause();
             }
             okHeld = false;
             return true;
         }
+        if (!plexMode && multi() && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) return true;
         if (!plexMode && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
             if (!leftHeld && !event.isCanceled()) seekBy(-10_000);
             leftHeld = false;

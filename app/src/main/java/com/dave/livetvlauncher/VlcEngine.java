@@ -29,6 +29,11 @@ final class VlcEngine {
     private boolean wantPlay = true;
 
     VlcEngine(Context c, FrameLayout parent, int indexInParent, Listener l) {
+        this(c, parent, indexInParent, l, false);
+    }
+
+    /** overlay: this video sits on top of another one (picture-in-picture), so its surface must draw above it. */
+    VlcEngine(Context c, FrameLayout parent, int indexInParent, Listener l, boolean overlay) {
         ArrayList<String> opts = new ArrayList<>();
         opts.add("--network-caching=1200"); // ms of buffer for live streams over the network
         opts.add("--no-stats");
@@ -38,6 +43,7 @@ final class VlcEngine {
         layout = new VLCVideoLayout(c);
         parent.addView(layout, indexInParent, new FrameLayout.LayoutParams(-1, -1));
         mp.attachViews(layout, null, false, false);
+        if (overlay) setMediaOverlay(layout); // before the surface is created on the next layout pass
         mp.setEventListener(e -> {
             switch (e.type) {
                 case MediaPlayer.Event.Playing: l.onPlaying(); break;
@@ -49,6 +55,17 @@ final class VlcEngine {
             }
         });
     }
+
+    private static void setMediaOverlay(android.view.View v) {
+        if (v instanceof android.view.SurfaceView) ((android.view.SurfaceView) v).setZOrderMediaOverlay(true);
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) setMediaOverlay(g.getChildAt(i));
+        }
+    }
+
+    /** The view the video is drawn in (to place / size it). */
+    android.view.View view() { return layout; }
 
     /** Play a URL, optionally starting at a position (files only). */
     void play(String url, long startMs) {

@@ -149,6 +149,12 @@ Pick a channel and it plays right away in the built-in player, straight from the
 
 **Live preview in the Guide:** when you rest on a channel in the Guide layout for about a second, its preview panel plays that channel live, without sound. The logo shows until the video starts. Channels the device can't decode use VLC, as in the full player. The preview uses one tuner while it plays and gives it back as soon as you open a channel, move to another row or leave the Guide. To turn it off, for example if your tuners are often all busy, go to ⚙ Settings → **Live preview in the guide**.
 
+**Two channels at once (game days):** while watching, press Up / Down for the channel list, hold OK on another channel and choose **Watch side by side**.
+- Both play at once: side by side, or press **OK** for picture in picture (one full screen, the other small in the corner).
+- Only one screen has sound: **Left / Right** choose which. It gets an outline and 🔊, and the channel list, number keys and CH ± change that screen.
+- **Back** closes the other screen; the one with the sound goes full screen.
+- Each antenna channel uses a tuner (an HDHomeRun with 2 tuners can show two at once). The second screen plays live, without pause / rewind.
+
 **Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV has no preview: the channel you're watching is already playing behind it.
 
 **Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered.
