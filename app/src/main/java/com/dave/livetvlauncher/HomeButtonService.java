@@ -1,0 +1,57 @@
+package com.dave.livetvlauncher;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.Intent;
+import android.view.accessibility.AccessibilityEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The Home button on TVs that don't let another app be the home screen (NVIDIA Shield, Google TV):
+ * Android TV has no screen for approving a new home app, so the role request is refused there.
+ *
+ * Once switched on in Accessibility settings, this notices when the TV's own home screen comes to the
+ * front (the only thing it listens for; it reads nothing on screen) and opens Live TV Home instead.
+ * Handing Home to another launcher in Settings (which switches Live TV Home's home entry off) stops it.
+ */
+public final class HomeButtonService extends AccessibilityService {
+    private long lastLaunch;
+
+    @Override protected void onServiceConnected() {
+        // Listen only to the other home screens installed here.
+        List<String> pkgs = new ArrayList<>();
+        for (HomeApps.Entry e : HomeApps.list(this)) if (!e.ours) pkgs.add(e.pkg);
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info != null && !pkgs.isEmpty()) {
+            info.packageNames = pkgs.toArray(new String[0]);
+            setServiceInfo(info);
+        }
+        AppLog.i("Home", "Home button service on · taking over from " + pkgs);
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
+        String pkg = e.getPackageName().toString();
+        if (pkg.equals(getPackageName())) return;
+        if (!HomeApps.oursEnabled(this)) return;   // Home was handed to another launcher in Settings
+        if (!isHomeApp(pkg)) return;
+        long now = System.currentTimeMillis();
+        if (now - lastLaunch < 1500) return;      // one launch per Home press
+        lastLaunch = now;
+        try {
+            startActivity(new Intent(this, LauncherActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+        } catch (Exception ex) {
+            AppLog.w("Home", "Home button service couldn't open Live TV Home (" + ex.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private boolean isHomeApp(String pkg) {
+        for (HomeApps.Entry x : HomeApps.list(this)) if (!x.ours && x.pkg.equals(pkg)) return true;
+        return false;
+    }
+
+    @Override public void onInterrupt() { }
+}

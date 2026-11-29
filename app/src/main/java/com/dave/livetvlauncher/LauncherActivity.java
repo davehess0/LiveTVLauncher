@@ -213,7 +213,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
      */
     private void maybeOfferHome() {
         // (Not after the user handed Home to another launcher in Settings.)
-        if (offeredHome || prefs.askedHome() || !HomeApps.oursEnabled(this) || isDefaultHome()) return;
+        if (offeredHome || prefs.askedHome() || !HomeApps.oursEnabled(this) || isDefaultHome() || HomeApps.homeButtonOn(this)) return;
         if (alertDialog != null && alertDialog.isShowing()) return; // don't stack on a weather alert
         offeredHome = true;
         AppLog.i("Home", "Offering to set Live TV Home as the home screen");

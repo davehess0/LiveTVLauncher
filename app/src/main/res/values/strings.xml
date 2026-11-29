@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Live TV Home</string>
+    <string name="home_button_label">Live TV Home: Home button</string>
+    <string name="home_button_description">Makes the remote\'s Home button open Live TV Home, on TVs that don\'t let you choose another home screen (NVIDIA Shield, Google TV). It only notices when the TV\'s own home screen opens and opens Live TV Home instead. It doesn\'t read anything on the screen.</string>
 </resources>

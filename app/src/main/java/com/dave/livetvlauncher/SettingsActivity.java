@@ -351,7 +351,7 @@ public final class SettingsActivity extends Activity {
         row("Settings PIN", prefs.pin().isEmpty() ? "Off" : "On", v -> askPin());
         row("Log", "Today's events and errors · kept " + AppLog.KEEP_DAYS + " days", v -> showLog());
         row("Android settings", "Wi-Fi, display, sound" + (isRestrictedProfile() ? ", restricted profile" : ""), v -> Apps.openSystemSettings(this));
-        row("Home screen app", HomeApps.currentLabel(this) + " · switch launchers", v -> chooseHomeApp());
+        row("Home screen app", HomeApps.status(this) + " · switch launchers", v -> chooseHomeApp());
         // Only in a restricted profile: the way back out (Android asks for the profile PIN).
         if (isRestrictedProfile())
             row("Exit restricted profile", "Needs the profile PIN", v -> Apps.exitRestrictedProfile(this));

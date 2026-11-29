@@ -101,6 +101,42 @@ final class HomeApps {
 
     static final int REQUEST_HOME = 4242;
 
+    /** The Home button service (Accessibility) is switched on. */
+    static boolean homeButtonOn(Context c) {
+        String on = android.provider.Settings.Secure.getString(c.getContentResolver(),
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return on != null && on.contains(c.getPackageName() + "/");
+    }
+
+    /** "Live TV Home", "Live TV Home (Home button)", another launcher's name, or "Not set". */
+    static String status(Context c) {
+        if (isHome(c)) return "Live TV Home";
+        if (homeButtonOn(c) && oursEnabled(c)) return "Live TV Home (Home button)";
+        return currentLabel(c);
+    }
+
+    /** Explains, then opens Accessibility settings, where "Live TV Home: Home button" is switched on. */
+    static void setUpHomeButton(Activity a) {
+        AppLog.i("Home", "Opening Accessibility settings for the Home button");
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("Make Home open Live TV Home")
+                .setMessage("On the next screen, open \"Live TV Home: Home button\" and turn it on, then confirm.\n\n"
+                        + "On the Shield it's under Accessibility (Settings → Device Preferences → Accessibility).\n\n"
+                        + "From then on, whenever the TV's own home screen opens (the Home button, or leaving an app), "
+                        + "Live TV Home opens instead. It doesn't read anything on screen. "
+                        + "To undo it, turn it off there, or choose another home screen app in Live TV Home's Settings.")
+                .setPositiveButton("Open Accessibility", (d, w) -> {
+                    try {
+                        a.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (Exception e) {
+                        Toast.makeText(a, "Open Android Settings → Accessibility and turn on Live TV Home: Home button.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     /** True if this app is the home screen now. */
     static boolean isHome(Context c) {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -119,7 +155,7 @@ final class HomeApps {
      * no such prompt and say no straight away; then the user is told what does work on that device.
      */
     static void requestHome(Activity a) {
-        if (isHome(a)) {
+        if (isHome(a) || (homeButtonOn(a) && oursEnabled(a))) {
             Toast.makeText(a, "Live TV Home is already your home screen.", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -167,15 +203,19 @@ final class HomeApps {
     static void explain(Activity a) {
         String adb = "adb shell cmd role add-role-holder android.app.role.HOME " + a.getPackageName();
         String msg;
+        boolean offerButton = true;
         if (Apps.isRestrictedProfile(a)) {
             msg = "A restricted profile can't change the home screen. Switch to the main profile, open Live TV Home "
                     + "from the apps row there and choose Set as home.";
+            offerButton = false;
         } else if ("Amazon".equalsIgnoreCase(android.os.Build.MANUFACTURER)) {
-            msg = "Fire TV doesn't let other apps be the home screen. Open Live TV Home from Your Apps instead.";
-        } else if (installed(a, "com.google.android.apps.tv.launcherx")) {
-            msg = "Google TV doesn't have a setting to change the home screen. It can be done once from a computer "
-                    + "on the same network, with Android's adb tool:\n\n    " + adb
-                    + "\n\nUntil then, open Live TV Home from the apps row.";
+            msg = "Fire TV doesn't let other apps be the home screen. Live TV Home can take over the Home button "
+                    + "instead (Set up Home button), or open it from Your Apps.";
+        } else if (android.os.Build.VERSION.SDK_INT >= 29 && a.getPackageManager().hasSystemFeature("android.software.leanback")) {
+            // Android TV / Google TV (the Shield included): no screen for approving another home app.
+            msg = "This TV doesn't let apps become the home screen directly. Live TV Home can take over the Home "
+                    + "button instead: choose Set up Home button and turn on \"Live TV Home: Home button\".\n\n"
+                    + "(Or, from a computer with Android's adb tool:\n" + adb + ")";
         } else {
             msg = "Live TV Home isn't the home screen yet (Android's prompt was cancelled, or this device doesn't offer it). Try this:\n\n"
                     + "1. Choose Set as home again. In Android's prompt, select Live TV Home first (Set as default stays "
@@ -184,11 +224,12 @@ final class HomeApps {
                     + "3. If Home goes straight to the old home screen, it can be set once from a computer on the same "
                     + "network, with Android's adb tool:\n\n    " + adb;
         }
-        new android.app.AlertDialog.Builder(a)
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a)
                 .setTitle("Set Live TV Home as the home screen")
-                .setMessage(msg)
-                .setPositiveButton("OK", null)
-                .show();
+                .setMessage(msg);
+        if (offerButton) b.setPositiveButton("Set up Home button", (d, w) -> setUpHomeButton(a)).setNegativeButton("Not now", null);
+        else b.setPositiveButton("OK", null);
+        b.show();
     }
 
     private static boolean installed(Context c, String pkg) {

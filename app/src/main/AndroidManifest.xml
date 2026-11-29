@@ -112,5 +112,19 @@
             android:excludeFromRecents="true"
             android:screenOrientation="landscape" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+        <!-- Home button on TVs that don't allow another home screen (Shield, Google TV): turned on by the
+             user in Accessibility settings. Opens Live TV Home whenever the TV's own home screen comes up. -->
+        <service
+            android:name=".HomeButtonService"
+            android:label="@string/home_button_label"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_button_service" />
+        </service>
     </application>
 </manifest>
