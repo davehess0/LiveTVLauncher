@@ -2026,6 +2026,7 @@ public final class PlayerActivity extends Activity {
         if (pos == index) return;
         secondIndex = pos;
         secondActive = false;
+        secondRetries = 0;
         pip = false;
         secondView = new PlayerView(this);
         secondView.setUseController(false);
@@ -2043,7 +2044,7 @@ public final class PlayerActivity extends Activity {
         handler.removeCallbacks(hideBanner);
         banner.setAlpha(0f);
         root.post(this::applyMulti);
-        android.widget.Toast.makeText(this, "◀ ▶ choose the sound · OK picture in picture · Back closes one",
+        android.widget.Toast.makeText(this, "◀ ▶ choose the sound · OK picture in picture (the one with sound goes big) · Back closes one",
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
@@ -2086,7 +2087,13 @@ public final class PlayerActivity extends Activity {
             }
             @Override public void onPlayerError(PlaybackException e) {
                 if (secondIndex != pos) return;
-                AppLog.w("Player", "Second screen " + nums[pos] + " didn't play (" + e.getErrorCodeName() + ")");
+                AppLog.w("Player", "Second screen " + nums[pos] + " didn't play (" + e.getErrorCodeName() + ")"
+                        + (secondRetries < 2 ? " · retrying" : ""));
+                // Usually a tuner still being let go (e.g. right after a swap): try again shortly.
+                if (secondRetries++ < 2) {
+                    handler.postDelayed(() -> { if (multi() && secondIndex == pos) playSecond(); }, 1500);
+                    return;
+                }
                 android.widget.Toast.makeText(PlayerActivity.this, "Couldn't play " + nums[pos]
                         + " on the second screen. All tuners may be in use.", android.widget.Toast.LENGTH_LONG).show();
             }
@@ -2230,10 +2237,32 @@ public final class PlayerActivity extends Activity {
         applyMulti();
     }
 
+    /** OK: side by side ↔ picture in picture. The screen with the sound becomes the big one. */
     private void toggleLayout() {
+        if (!pip && secondActive) { pip = true; swapScreens(); return; }
         pip = !pip;
         applyMulti();
     }
+
+    /**
+     * The two channels change places (the small screen's channel goes big, with the sound). The small
+     * screen's tuner is let go first, so the big one can take it, then the small one takes the other.
+     */
+    private void swapScreens() {
+        if (!multi()) return;
+        int big = index, small = secondIndex;
+        AppLog.i("Player", "Swapping screens: " + nums[small] + " to the big screen, " + nums[big] + " to the small one");
+        releaseSecondPlayers();
+        secondIndex = big;
+        secondActive = false;
+        secondRetries = 0;
+        tune(small, true);
+        handler.postDelayed(() -> { if (multi() && secondIndex == big) { playSecond(); applyMulti(); } }, 1200);
+        applyAudio();
+        applyMulti();
+    }
+
+    private int secondRetries;
 
     /** Channel up / down on the screen with the sound. */
     private void tuneActive(int delta) {
@@ -2261,6 +2290,7 @@ public final class PlayerActivity extends Activity {
             return;
         }
         secondIndex = i;
+        secondRetries = 0;
         AppLog.i("Player", "Second screen: " + nums[i] + " " + names[i]);
         playSecond();
         applyMulti();
@@ -2338,8 +2368,14 @@ public final class PlayerActivity extends Activity {
         if (plexMode) return onPlexKey(keyCode) || super.onKeyDown(keyCode, event);
         if (multi()) {
             switch (keyCode) {
-                case KeyEvent.KEYCODE_DPAD_LEFT: setActive(false); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: setActive(true); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    // Picture in picture: the big screen has the sound, so choosing the other one swaps them.
+                    if (event.getRepeatCount() == 0) {
+                        if (pip) swapScreens();
+                        else setActive(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT);
+                    }
+                    return true;
                 case KeyEvent.KEYCODE_CHANNEL_UP:
                 case KeyEvent.KEYCODE_PAGE_UP: tuneActive(1); return true;
                 case KeyEvent.KEYCODE_CHANNEL_DOWN:
