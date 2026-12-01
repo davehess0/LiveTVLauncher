@@ -68,7 +68,9 @@ public final class PlexStore {
                     p.setPlexToken(s[1]);
                     lib = pc.load(s[0], s[1]);
                 }
-                addSharedContinueWatching(pc, user, lib);
+                // The plex.tv sign-in, or (linked before that was saved) the server's own key, as the
+                // Watchlist rows do: on your own server it's your account's key.
+                addSharedContinueWatching(pc, user.isEmpty() ? token : user, lib);
                 status = lib.serverName;
                 loadedAt = System.currentTimeMillis();
                 AppLog.i("Plex", "Loaded " + lib.serverName + ": " + lib.continueWatching.size() + " continue watching, "
@@ -94,12 +96,15 @@ public final class PlexStore {
      * shared servers' On Deck too, newest first. Needs the plex.tv sign-in (Settings, Plex).
      */
     private void addSharedContinueWatching(PlexClient pc, String user, PlexClient.Library l) {
-        if (user.isEmpty()) return;
+        if (user.isEmpty()) { AppLog.i("Plex", "Continue Watching: no plex.tv sign-in, so only " + l.serverName); return; }
         long now = System.currentTimeMillis();
         if (now - sharedAt > 6 * 3600_000L) {
             try {
                 shared = pc.otherServers(user, l.machineId);
-                AppLog.i("Plex", "Continue Watching also from " + shared.size() + (shared.size() == 1 ? " other server" : " other servers"));
+                StringBuilder names = new StringBuilder();
+                for (String[] s : shared) names.append(names.length() > 0 ? ", " : "").append(s[2]);
+                AppLog.i("Plex", "Continue Watching also from " + shared.size() + (shared.size() == 1 ? " other server" : " other servers")
+                        + (names.length() > 0 ? ": " + names : ""));
             } catch (Exception e) {
                 AppLog.w("Plex", "Couldn't list the other Plex servers (" + e.getMessage() + ")");
             }
@@ -110,7 +115,9 @@ public final class PlexStore {
         boolean failed = false;
         for (String[] s : shared) {
             try {
-                all.addAll(pc.onDeck(s[0], s[1], s[3], s[2]));
+                List<PlexClient.Item> deck = pc.onDeck(s[0], s[1], s[3], s[2]);
+                AppLog.i("Plex", "Continue Watching: " + deck.size() + " from \"" + s[2] + "\"");
+                all.addAll(deck);
             } catch (Exception e) {
                 failed = true; // its address may have changed: look the servers up again next time
                 AppLog.w("Plex", "Continue Watching: \"" + s[2] + "\" didn't answer (" + e.getClass().getSimpleName() + ")");

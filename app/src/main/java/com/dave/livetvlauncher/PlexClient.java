@@ -145,7 +145,7 @@ public final class PlexClient {
      */
     public List<String[]> otherServers(String userToken, String skipMachineId) throws Exception {
         JSONArray res = new JSONArray(request("GET",
-                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0&includeIPv6=0", userToken));
+                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=0", userToken));
         List<String[]> out = new ArrayList<>();
         for (int i = 0; i < res.length() && out.size() < 8; i++) {
             JSONObject r = res.getJSONObject(i);
@@ -158,8 +158,9 @@ public final class PlexClient {
             List<String[]> cands = new ArrayList<>(); // {rank, url}
             for (int j = 0; j < conns.length(); j++) {
                 JSONObject c = conns.getJSONObject(j);
-                if (c.optBoolean("relay", false)) continue;
-                int rank = c.optBoolean("local", false) ? 0 : 2;
+                // Friends' servers are often reachable only through Plex's relay: last resort (it's slow
+                // for video, but Continue Watching shows, and the Plex app plays it its own way).
+                int rank = c.optBoolean("relay", false) ? 8 : c.optBoolean("local", false) ? 0 : 2;
                 String uri = c.optString("uri", "");
                 if (!uri.isEmpty()) cands.add(new String[]{String.valueOf(rank), strip(uri)});
                 String addr = c.optString("address", "");
