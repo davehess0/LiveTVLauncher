@@ -68,6 +68,7 @@ public final class PlexStore {
                     p.setPlexToken(s[1]);
                     lib = pc.load(s[0], s[1]);
                 }
+                addSharedContinueWatching(pc, user, lib);
                 status = lib.serverName;
                 loadedAt = System.currentTimeMillis();
                 AppLog.i("Plex", "Loaded " + lib.serverName + ": " + lib.continueWatching.size() + " continue watching, "
@@ -82,6 +83,43 @@ public final class PlexStore {
             }
             loadDiscover(p);
         });
+    }
+
+    /** Other servers you can use: {base, token, name, machineId}, looked up again every few hours. */
+    private volatile List<String[]> shared = java.util.Collections.emptyList();
+    private volatile long sharedAt;
+
+    /**
+     * Continue Watching from every server you can use, not only the one linked in Settings: the
+     * shared servers' On Deck too, newest first. Needs the plex.tv sign-in (Settings, Plex).
+     */
+    private void addSharedContinueWatching(PlexClient pc, String user, PlexClient.Library l) {
+        if (user.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        if (now - sharedAt > 6 * 3600_000L) {
+            try {
+                shared = pc.otherServers(user, l.machineId);
+                AppLog.i("Plex", "Continue Watching also from " + shared.size() + (shared.size() == 1 ? " other server" : " other servers"));
+            } catch (Exception e) {
+                AppLog.w("Plex", "Couldn't list the other Plex servers (" + e.getMessage() + ")");
+            }
+            sharedAt = now;
+        }
+        if (shared.isEmpty()) return;
+        List<PlexClient.Item> all = new ArrayList<>(l.continueWatching);
+        boolean failed = false;
+        for (String[] s : shared) {
+            try {
+                all.addAll(pc.onDeck(s[0], s[1], s[3], s[2]));
+            } catch (Exception e) {
+                failed = true; // its address may have changed: look the servers up again next time
+                AppLog.w("Plex", "Continue Watching: \"" + s[2] + "\" didn't answer (" + e.getClass().getSimpleName() + ")");
+            }
+        }
+        if (failed) sharedAt = 0;
+        all.sort((a, b) -> Long.compare(b.lastViewedAt, a.lastViewedAt));
+        l.continueWatching.clear();
+        l.continueWatching.addAll(all.subList(0, Math.min(30, all.size())));
     }
 
     private void notifyListeners() {
@@ -118,13 +156,15 @@ public final class PlexStore {
         Prefs p = new Prefs(a);
         if (Prefs.PLEX_BUILTIN.equals(p.plexPlayer()) && it.partKey != null) {
             AppLog.i("Plex", "Play in built-in player: " + it.title + (fromStart ? " (from the beginning)" : ""));
-            Intent i = PlayerActivity.plexIntent(a, it, p.plexUrl(), p.plexToken());
+            Intent i = PlayerActivity.plexIntent(a, it, it.serverBase != null ? it.serverBase : p.plexUrl(),
+                    it.serverToken != null ? it.serverToken : p.plexToken());
+            if (it.machineId != null) i.putExtra("machineId", it.machineId);
             if (fromStart) i.putExtra("startMs", 0L);
             a.startActivity(i);
             return;
         }
         AppLog.i("Plex", "Open in Plex app: " + it.title + (fromStart ? " (from the beginning)" : ""));
-        openInPlexApp(a, it.ratingKey, fromStart ? 0 : it.viewOffsetMs);
+        openInPlexApp(a, it.machineId, it.ratingKey, fromStart ? 0 : it.viewOffsetMs);
     }
 
     /**
@@ -188,16 +228,22 @@ public final class PlexStore {
      *    "Advertise as player" / remote control setting on; if it isn't, the app is simply left open.
      */
     public static void openInPlexApp(Activity a, String ratingKey, long viewOffsetMs) {
+        openInPlexApp(a, null, ratingKey, viewOffsetMs);
+    }
+
+    /** machineId: the server it's on (null: the one linked in Settings). */
+    public static void openInPlexApp(Activity a, String machineId, String ratingKey, long viewOffsetMs) {
         PlexClient.Library lib = INSTANCE.lib;
-        if (lib != null && !lib.machineId.isEmpty() && ratingKey != null) {
-            String uri = "plex://server://" + lib.machineId + "/com.plexapp.plugins.library/library/metadata/"
+        String machine = machineId != null ? machineId : lib != null ? lib.machineId : "";
+        if (!machine.isEmpty() && ratingKey != null) {
+            String uri = "plex://server://" + machine + "/com.plexapp.plugins.library/library/metadata/"
                     + ratingKey + "?viewOffset=" + viewOffsetMs + "&autoPlay=1";
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(Apps.PLEX)
                     .putExtra("android.intent.extra.START_PLAYBACK", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
                 a.startActivity(i);
-                companionPlay(a.getApplicationContext(), lib.machineId, ratingKey, viewOffsetMs);
+                companionPlay(a.getApplicationContext(), machine, ratingKey, viewOffsetMs);
                 return;
             } catch (ActivityNotFoundException ignored) {
                 // fall through

@@ -42,6 +42,10 @@ public final class PlexClient {
         public boolean onWatchlist;
         /** DVR recordings: commercial breaks as start, end pairs (seconds into the file). */
         public double[] commercials;
+        /** From a server shared with you (not the one linked in Settings): where it plays from. */
+        public String serverBase, serverToken, machineId;
+        /** When it was last watched (Unix seconds), to order Continue Watching across servers. */
+        public long lastViewedAt;
 
         public float progress() {
             return durationMs > 0 ? Math.min(1f, viewOffsetMs / (float) durationMs) : 0f;
@@ -135,6 +139,58 @@ public final class PlexClient {
                 + " but couldn't reach " + (servers == 1 ? "it" : "any of them") + " from this device");
     }
 
+    /**
+     * The other Plex servers this account can use (shared with you, or more of your own), each at the
+     * first address that answers: {baseUrl, token, name, machineId}. Skips the server already linked.
+     */
+    public List<String[]> otherServers(String userToken, String skipMachineId) throws Exception {
+        JSONArray res = new JSONArray(request("GET",
+                "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0&includeIPv6=0", userToken));
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < res.length() && out.size() < 8; i++) {
+            JSONObject r = res.getJSONObject(i);
+            if (!r.optString("provides", "").contains("server")) continue;
+            String machine = r.optString("clientIdentifier", "");
+            if (machine.isEmpty() || machine.equals(skipMachineId)) continue;
+            String token = r.optString("accessToken", userToken), name = r.optString("name", "Plex");
+            JSONArray conns = r.optJSONArray("connections");
+            if (conns == null) continue;
+            List<String[]> cands = new ArrayList<>(); // {rank, url}
+            for (int j = 0; j < conns.length(); j++) {
+                JSONObject c = conns.getJSONObject(j);
+                if (c.optBoolean("relay", false)) continue;
+                int rank = c.optBoolean("local", false) ? 0 : 2;
+                String uri = c.optString("uri", "");
+                if (!uri.isEmpty()) cands.add(new String[]{String.valueOf(rank), strip(uri)});
+                String addr = c.optString("address", "");
+                if (!addr.isEmpty()) cands.add(new String[]{String.valueOf(rank + 1), "http://" + addr + ":" + c.optInt("port", 32400)});
+            }
+            cands.sort((a, b) -> Integer.compare(Integer.parseInt(a[0]), Integer.parseInt(b[0])));
+            boolean found = false;
+            for (String[] c : cands) {
+                if (answers(c[1], token)) { out.add(new String[]{c[1], token, name, machine}); found = true; break; }
+            }
+            if (!found) AppLog.w("Plex", "Server \"" + name + "\" didn't answer at any of its addresses");
+        }
+        return out;
+    }
+
+    /** A server's Continue Watching, each item marked with where it plays from. */
+    public List<Item> onDeck(String base, String token, String machineId, String serverName) throws Exception {
+        base = strip(base);
+        List<Item> out = new ArrayList<>();
+        JSONArray deck = mc(request("GET", base + "/library/onDeck?X-Plex-Container-Size=20", token)).optJSONArray("Metadata");
+        if (deck != null) for (int i = 0; i < deck.length(); i++) {
+            Item it = item(deck.getJSONObject(i), base, token);
+            it.serverBase = base;
+            it.serverToken = token;
+            it.machineId = machineId;
+            it.subtitle = it.subtitle.isEmpty() ? serverName : it.subtitle + " · " + serverName;
+            out.add(it);
+        }
+        return out;
+    }
+
     /** True if the server answers at this address within a few seconds. */
     private boolean answers(String base, String token) {
         try {
@@ -197,6 +253,7 @@ public final class PlexClient {
         }
         it.summary = m.optString("summary", "");
         it.viewOffsetMs = m.optLong("viewOffset", 0);
+        it.lastViewedAt = m.optLong("lastViewedAt", 0);
         it.durationMs = m.optLong("duration", 0);
         String thumb = episode ? m.optString("grandparentThumb", m.optString("thumb", "")) : m.optString("thumb", "");
         if (!thumb.isEmpty()) {

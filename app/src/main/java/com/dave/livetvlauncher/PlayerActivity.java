@@ -905,17 +905,20 @@ public final class PlayerActivity extends Activity {
             long now = System.currentTimeMillis() / 1000L;
             Channel.Airing a = ch != null ? ch.now(now) : null;
             // With a guide: small channel name, then the show. Without one: just the channel's
-            // name (no dash), with the playing marker in front of it.
-            String dot = playing ? "● " : "";
-            name.setText(dot + names[i]);
+            // name (no dash). The channel you're watching gets ▶ (in white); a red ● means only
+            // what it means everywhere else: the DVR is recording what's on.
+            DvrClient.Recording rec = ch != null && a != null ? DvrStore.get().upcoming(ch, a.start) : null;
+            boolean recording = rec != null && "recording".equals(rec.status);
+            String mark = (recording ? "● " : "") + (playing ? "▶ " : "");
+            name.setText(mark + names[i]);
             name.setVisibility(a != null ? View.VISIBLE : View.GONE);
-            show.setText(a != null ? a.title : dot + names[i]);
+            show.setText(a != null ? a.title : mark + names[i]);
             pl.setProgress(a != null ? a.progress(now) : 0);
             pl.setVisibility(a != null ? View.VISIBLE : View.GONE);
-            // The highlight is an outline, so text keeps its colors; the playing channel's name is red.
+            // The highlight is an outline, so text keeps its colors.
             num.setTextColor(Ui.TEXT);
-            show.setTextColor(a == null && playing ? Ui.LIVE_RED : Ui.TEXT);
-            name.setTextColor(playing ? Ui.LIVE_RED : Ui.SUB);
+            show.setTextColor(Ui.TEXT);
+            name.setTextColor(recording ? Ui.LIVE_RED : playing ? Ui.TEXT : Ui.SUB);
             return row;
         }
     }
@@ -1158,7 +1161,7 @@ public final class PlayerActivity extends Activity {
     private boolean onPlexKey(int keyCode) {
         if (plexFailed && jelly == null && !dvrMode && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
             AppLog.i("Plex", "Falling back to the Plex app for " + nums[0]);
-            PlexStore.openInPlexApp(this, plexKey, plexStartMs);
+            PlexStore.openInPlexApp(this, getIntent().getStringExtra("machineId"), plexKey, plexStartMs);
             finish();
             return true;
         }

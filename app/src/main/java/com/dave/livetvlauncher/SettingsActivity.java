@@ -309,6 +309,7 @@ public final class SettingsActivity extends Activity {
             row("Find the DVR on the network", "Live TV Home DVR, the recording server for a NAS", v -> findDvr());
             row("DVR server address", prefs.dvrUrl().isEmpty() ? "Off · click to add" : prefs.dvrUrl(), v -> askDvrUrl());
             if (!prefs.dvrUrl().isEmpty()) {
+                row("Recordings", "Recorded, scheduled and series", v -> startActivity(new android.content.Intent(this, RecordingsActivity.class)));
                 row("API key", prefs.dvrKey().isEmpty() ? "None (only needed if the server has DVR_API_KEY)" : "Set · click to change", v -> askDvrKey());
                 row("Stop using the DVR", "Go back to reading the tuner directly", v -> {
                     prefs.setDvrUrl("");

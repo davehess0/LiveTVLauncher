@@ -100,23 +100,28 @@ public final class DvrStore {
         for (DvrClient.Recording r : list) {
             if (!"done".equals(r.status) && !"recording".equals(r.status)) continue;
             if (r.bytes <= 0) continue;
-            PlexClient.Item it = new PlexClient.Item();
-            it.source = "dvr";
-            it.ratingKey = r.id;
-            it.title = r.title;
-            String when = new java.text.SimpleDateFormat("EEE MMM d", java.util.Locale.getDefault()).format(new java.util.Date(r.start * 1000L));
-            it.subtitle = ("recording".equals(r.status) ? "● Recording · " : "") + (r.episode.isEmpty() ? "" : r.episode + " · ") + when;
-            it.summary = r.synopsis;
-            it.posterUrl = r.image.isEmpty() ? null : r.image;
-            it.artUrl = it.posterUrl;
-            it.partKey = dvr.streamUrl(r.id);
-            it.viewOffsetMs = r.position * 1000L;
-            it.durationMs = r.lengthSec() * 1000L;
-            it.commercials = r.commercials;
-            out.add(it);
+            out.add(item(dvr, r));
             if (out.size() >= 30) break;
         }
         return out;
+    }
+
+    /** A recording as a playable item (for the Recordings row, the Recordings screen and the player). */
+    static PlexClient.Item item(DvrClient dvr, DvrClient.Recording r) {
+        PlexClient.Item it = new PlexClient.Item();
+        it.source = "dvr";
+        it.ratingKey = r.id;
+        it.title = r.title;
+        String when = new java.text.SimpleDateFormat("EEE MMM d", java.util.Locale.getDefault()).format(new java.util.Date(r.start * 1000L));
+        it.subtitle = ("recording".equals(r.status) ? "● Recording · " : "") + (r.episode.isEmpty() ? "" : r.episode + " · ") + when;
+        it.summary = r.synopsis;
+        it.posterUrl = r.image.isEmpty() ? null : r.image;
+        it.artUrl = it.posterUrl;
+        it.partKey = dvr.streamUrl(r.id);
+        it.viewOffsetMs = r.position * 1000L;
+        it.durationMs = r.lengthSec() * 1000L;
+        it.commercials = r.commercials;
+        return it;
     }
 
     /** Play a recording in the built-in player (it reports where you stopped back to the DVR). */

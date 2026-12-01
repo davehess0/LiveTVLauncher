@@ -484,7 +484,18 @@ public abstract class HomeLayout {
 
     /** A horizontal row of Plex posters. Returns null when there's nothing to show. */
     protected View plexRow(List<PlexClient.Item> items, boolean showProgress, int posterWDp) {
-        if (items == null || items.isEmpty()) return null;
+        return plexRow(items, showProgress, posterWDp, null);
+    }
+
+    /** The Recordings row (with a DVR linked): its recordings, then an "All recordings" tile. */
+    protected View recordingsRow(List<PlexClient.Item> items, int posterWDp) {
+        if (!DvrStore.linked(c)) return null;
+        return plexRow(items, true, posterWDp, v -> c.startActivity(new android.content.Intent(c, RecordingsActivity.class)));
+    }
+
+    protected View plexRow(List<PlexClient.Item> items, boolean showProgress, int posterWDp, View.OnClickListener allClick) {
+        if ((items == null || items.isEmpty()) && allClick == null) return null;
+        if (items == null) items = java.util.Collections.emptyList();
         android.widget.HorizontalScrollView sv = rowScroller();
         sv.setHorizontalScrollBarEnabled(false);
         sv.setClipChildren(false);
@@ -537,6 +548,29 @@ public abstract class HomeLayout {
                 if (has) host.setBackdrop(it.artUrl != null ? it.artUrl : it.posterUrl);
             });
             row.addView(col, Ui.margins(Ui.lp(-2, -2), 0, 0, dp(22), 0));
+        }
+        if (allClick != null) {
+            // Last in the row: the whole list, scheduled shows and series (RecordingsActivity).
+            LinearLayout all = new LinearLayout(c);
+            all.setOrientation(LinearLayout.VERTICAL);
+            all.setGravity(Gravity.CENTER);
+            Ui.styleFocusable(all, 1.08f);
+            TextView g = Ui.text(c, 30, Ui.TEXT, true);
+            g.setText("☰");
+            g.setGravity(Gravity.CENTER);
+            all.addView(g);
+            TextView l = Ui.text(c, 15, Ui.TEXT, true);
+            l.setText(items.isEmpty() ? "Recordings" : "All recordings");
+            l.setGravity(Gravity.CENTER);
+            l.setPadding(dp(8), dp(10), dp(8), 0);
+            all.addView(l);
+            TextView s3 = Ui.text(c, 12, Ui.SUB, false);
+            s3.setText("Scheduled · Series");
+            s3.setGravity(Gravity.CENTER);
+            all.addView(s3);
+            all.setContentDescription("All recordings");
+            all.setOnClickListener(allClick);
+            row.addView(all, Ui.lp(dp(posterWDp), dp(posterH)));
         }
         sv.addView(row);
         return fullBleedRows() ? bleed(sv) : sv;
@@ -647,7 +681,7 @@ public abstract class HomeLayout {
             target.addView(section("Continue Watching"));
             target.addView(cw);
         }
-        View dv = plexRow(lib.dvrRecordings, true, posterWDp); // only with a DVR linked
+        View dv = recordingsRow(lib.dvrRecordings, posterWDp); // only with a DVR linked
         if (dv != null) {
             target.addView(section("Recordings"));
             target.addView(dv);

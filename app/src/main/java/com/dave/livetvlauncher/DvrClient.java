@@ -93,7 +93,7 @@ public final class DvrClient {
 
     public static final class Recording {
         public String id = "", channelId = "", channelNumber = "", channelName = "", title = "", episode = "",
-                episodeTitle = "", synopsis = "", image = "", status = "", ruleId = "";
+                episodeTitle = "", synopsis = "", image = "", status = "", ruleId = "", error = "";
         public long start, end, position, bytes;
         public int padBefore, padAfter;
         public boolean watched;
@@ -121,6 +121,7 @@ public final class DvrClient {
             r.image = o.optString("image", "");
             r.status = o.optString("status");
             r.ruleId = o.optString("ruleId", "");
+            r.error = o.optString("error", "");
             r.start = o.optLong("start");
             r.end = o.optLong("end");
             r.padBefore = o.optInt("padBefore");
@@ -160,6 +161,57 @@ public final class DvrClient {
     /** Cancel a scheduled recording (a series won't schedule that airing again) or stop one in progress. */
     public void cancel(String recordingId) throws Exception {
         request("DELETE", "/api/recordings/" + Uri.encode(recordingId), null);
+    }
+
+    /** Remove a finished (or failed) recording, and its file. */
+    public void delete(String recordingId) throws Exception {
+        request("DELETE", "/api/recordings/" + Uri.encode(recordingId) + "?deleteFile=1", null);
+    }
+
+    /** Mark a recording watched (Live TV Home and the web page both go by this) or not. */
+    public void setWatched(String recordingId, boolean watched) throws Exception {
+        request("PUT", "/api/recordings/" + Uri.encode(recordingId) + "/progress",
+                new JSONObject().put("position", 0).put("watched", watched).toString());
+    }
+
+    // ---- series ----
+
+    public static final class Rule {
+        public String id = "", title = "", mode = "", channelId = "", channelNumber = "", channelName = "";
+        public int keepLast; // keep only the newest N recorded episodes (0 = all)
+    }
+
+    public List<Rule> rules() throws Exception {
+        JSONArray a = new JSONArray(request("GET", "/api/rules", null));
+        List<Rule> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Rule r = new Rule();
+            r.id = o.optString("id");
+            r.title = o.optString("title");
+            r.mode = o.optString("mode");
+            r.channelId = o.optString("channelId", "");
+            r.channelNumber = o.optString("channelNumber", "");
+            r.channelName = o.optString("channelName", "");
+            r.keepLast = o.optInt("keepLast");
+            out.add(r);
+        }
+        return out;
+    }
+
+    public void setKeepLast(String ruleId, int n) throws Exception {
+        request("PUT", "/api/rules/" + Uri.encode(ruleId), new JSONObject().put("keepLast", n).toString());
+    }
+
+    /** Stop recording a series (what's already recorded stays). */
+    public void removeRule(String ruleId) throws Exception {
+        request("DELETE", "/api/rules/" + Uri.encode(ruleId), null);
+    }
+
+    /** Free and total bytes where the recordings are kept ({-1, -1} if the server doesn't say). */
+    public long[] disk() throws Exception {
+        JSONObject o = new JSONObject(request("GET", "/api/status", null));
+        return new long[]{o.optLong("diskFreeBytes", -1), o.optLong("diskTotalBytes", -1)};
     }
 
     public void progress(String recordingId, long positionSec, boolean watched) {

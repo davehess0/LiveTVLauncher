@@ -284,7 +284,9 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
             content.post(l::showLastWatched);
         }
         if (current != null) current.onShown();
-        ChannelStore.get().refreshIfStale(this, REFRESH_MS);
+        // Back on the home screen: channels a few minutes old are read again, so a favorite just added
+        // in the HDHomeRun app (or a channel added on the DVR) shows up.
+        ChannelStore.get().refreshIfStale(this, 3 * 60_000L);
         // Plex refreshes more often so Continue Watching reflects what you just watched.
         PlexStore.get().refreshIfStale(this, 60_000L);
         MediaStore.get().refreshIfStale(this, 60_000L);
