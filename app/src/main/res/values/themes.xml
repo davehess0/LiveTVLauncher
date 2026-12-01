@@ -4,7 +4,69 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:colorAccent">#FF4FC3F7</item>
+        <item name="android:alertDialogTheme">@style/Theme.Launcher.Dialog</item>
     </style>
+
+    <!-- Every pop-up (AlertDialog) in the app: dark glass, white text, the launcher's focus glow on
+         the selected button or list row, no ALL-CAPS buttons. -->
+    <style name="Theme.Launcher.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:colorBackground">#FF1A1D26</item>
+        <item name="android:backgroundDimAmount">0.65</item>
+        <item name="android:windowMinWidthMajor">42%</item>
+        <item name="android:windowMinWidthMinor">60%</item>
+        <item name="android:colorAccent">#FF8EC5FF</item>
+        <item name="android:colorControlActivated">#FF8EC5FF</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFB4B9C4</item>
+        <item name="android:textColorAlertDialogListItem">#FFFFFFFF</item>
+        <item name="android:windowTitleStyle">@style/LauncherDialogTitle</item>
+        <item name="android:textAppearanceMedium">@style/LauncherDialogText</item>
+        <item name="android:buttonBarButtonStyle">@style/LauncherDialogButton</item>
+        <item name="android:buttonBarStyle">@style/LauncherDialogButtonBar</item>
+        <item name="android:listViewStyle">@style/LauncherDialogList</item>
+        <item name="android:editTextColor">#FFFFFFFF</item>
+        <item name="android:textColorHint">#99FFFFFF</item>
+    </style>
+    <style name="LauncherDialogTitle">
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textAppearance">@style/LauncherDialogTitleText</item>
+    </style>
+    <style name="LauncherDialogTitleText" parent="@android:style/TextAppearance.Material.DialogWindowTitle">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+    <style name="LauncherDialogText" parent="@android:style/TextAppearance.Material.Subhead">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">#FFB4B9C4</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+    <style name="LauncherDialogButtonBar" parent="@android:style/Widget.Material.ButtonBar.AlertDialog">
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
+    </style>
+    <style name="LauncherDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:background">@drawable/dialog_button</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:minWidth">120dp</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="LauncherDialogList" parent="@android:style/Widget.Material.ListView">
+        <item name="android:listSelector">@drawable/dialog_item</item>
+        <item name="android:drawSelectorOnTop">false</item>
+        <item name="android:divider">@null</item>
+    </style>
+
     <!-- Reminder pop-up: floats over whatever is on screen (another app, or live TV). -->
     <style name="Theme.Reminder" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <item name="android:windowIsTranslucent">true</item>
