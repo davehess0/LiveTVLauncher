@@ -78,6 +78,8 @@ public final class DvrClient {
                 ai.episodeTitle = a.optString("episodeTitle", "");
                 ai.episodeNumber = a.optString("episode", "");
                 ai.synopsis = a.optString("synopsis", "");
+                ai.movie = a.optBoolean("movie");
+                ai.seriesId = a.optString("seriesId", "");
                 String img = a.optString("image", "");
                 ai.imageUrl = img.isEmpty() ? null : img;
                 ch.airings.add(ai);

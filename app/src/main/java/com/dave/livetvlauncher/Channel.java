@@ -43,6 +43,8 @@ public final class Channel {
         public String episodeNumber = "";
         public String synopsis = "";
         public String imageUrl;
+        public boolean movie;      // the DVR's guide says it's a movie
+        public String seriesId = "";
 
         /** 0..1 progress through this airing at the given time. */
         public float progress(long nowSec) {

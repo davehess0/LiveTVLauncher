@@ -134,13 +134,18 @@ public final class DvrStore {
     public void addRecordItems(Activity a, Channel ch, Channel.Airing ai, List<String> labels, List<Runnable> acts, Runnable after) {
         if (!ch.dvr || ai == null || ai.end <= System.currentTimeMillis() / 1000L) return;
         DvrClient.Recording r = upcoming(ch, ai.start);
+        // A movie: "Record this movie", no series. An episode: "Record this episode". Anything else
+        // (a game, the news, a special): "Record this", with series only if the guide links it to one.
+        boolean episode = !ai.movie && (!ai.episodeNumber.isEmpty() || !ai.episodeTitle.isEmpty());
+        boolean series = episode || (!ai.movie && !ai.seriesId.isEmpty());
         if (r == null) {
-            labels.add("● Record this episode");
+            labels.add(ai.movie ? "● Record this movie" : episode ? "● Record this episode" : "● Record this");
             acts.add(() -> act(a, after, "Recording " + ai.title, d -> d.record(ch.dvrId, ai.start)));
         } else {
             labels.add("recording".equals(r.status) ? "■ Stop recording" : "Cancel this recording");
             acts.add(() -> act(a, after, "recording".equals(r.status) ? "Stopping the recording" : "Recording cancelled", d -> d.cancel(r.id)));
         }
+        if (!series) return;
         labels.add("●● Record new episodes");
         acts.add(() -> act(a, after, ai.title + ": new episodes will be recorded", d -> d.recordSeries(ch.dvrId, ai.start, "new", true)));
         labels.add("●● Record every episode I don't have");
