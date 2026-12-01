@@ -74,6 +74,7 @@ final class AppLog {
         if ("ERROR".equals(level)) Log.e(TAG, tag + ": " + text); else Log.i(TAG, tag + ": " + text);
         long now = System.currentTimeMillis();
         io.execute(() -> append(now, level, tag, text));
+        Telemetry.log(level, tag, text, t);
     }
 
     private static void writeNow(String level, String tag, String msg) {

@@ -2,8 +2,10 @@
 
 A home screen built around live TV from your **HDHomeRun**, with **Plex** one press away in the Streaming row.
 Your streaming apps (YouTube, Prime Video, Disney+, Plex) and your Plex movies sit right on the home screen too.
-No ads, no tracking. The app only talks to your HDHomeRun tuner, `api.hdhomerun.com` for guide data,
+No ads. The app only talks to your HDHomeRun tuner, `api.hdhomerun.com` for guide data,
 your Tunarr server and IPTV playlist / guide if you add them, Open-Meteo (and Zippopotam.us for a ZIP code) if you turn on weather, the Iowa Environmental Mesonet (NWS radar) and Esri map tiles when you open the radar, the National Weather Service for alerts, your Plex server and `plex.tv` for the one-time sign-in if you link Plex, your Jellyfin or Emby server if you add one, and GitHub to look for new releases (when the app opens, every few hours while it's open, and when you press **Check for updates**).
+
+**Error reports:** crashes, error lines and the app's log lines are sent to the developer's [Sentry](https://sentry.io) project, so problems can be found and fixed. Tokens, passwords and keys are masked first, exactly as in the on-device log (⚙ Settings → Log). No screenshots or screen recordings are sent, and nothing that identifies you.
 
 ## The three layouts (switch any time in ⚙ Settings → Home screen layout)
 

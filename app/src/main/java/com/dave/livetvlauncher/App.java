@@ -6,6 +6,7 @@ import android.app.Application;
 public final class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        Telemetry.init(this); // first, so AppLog's crash handler (installed next) runs before Sentry's
         AppLog.init(this);
         Ui.applyTheme(new Prefs(this).theme());
         Reminders.scheduleAll(this); // alarms don't survive a restart or an app update

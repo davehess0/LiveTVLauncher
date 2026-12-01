@@ -10,8 +10,8 @@ android {
         applicationId 'com.dave.livetvlauncher'
         minSdk 26          // Shield 2019 runs Android 11 (API 30)
         targetSdk 34
-        versionCode 48
-        versionName '1.11.1'
+        versionCode 49
+        versionName '1.12.0'
 
         // (No GitHub token is built into the app: anyone can read one out of a published APK.
         //  A token for a private repo can only be set on the device, from the phone setup page.)
@@ -52,8 +52,9 @@ android {
 dependencies {
     // Third-party code in the app: Google's open-source media player, plus VLC's open-source engine
     // (used only for video/audio this device can't decode itself, e.g. MPEG-2 / AC-3 on tablets).
-    // No ad or analytics SDKs.
+    // No ad or analytics SDKs. Sentry: crash and error reports and log lines, masked (see Telemetry.java).
     implementation 'org.videolan.android:libvlc-all:3.7.2'
+    implementation 'io.sentry:sentry-android:8.66.0'
     // QR code for "Set up from your phone" (ZXing core: pure Java, no network).
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
