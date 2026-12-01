@@ -54,8 +54,8 @@ public final class SettingsActivity extends Activity {
         left.addView(new View(this), Ui.lpWeight(-1, 0, 1));
         TextView about = Ui.text(this, 13, Ui.SUB, false);
         about.setSingleLine(false);
-        about.setMaxLines(2);
-        about.setText("Live TV Home " + Updater.currentVersion(this) + "\nNo ads, no tracking, no accounts.");
+        about.setMaxLines(3);
+        about.setText("Live TV Home " + Updater.currentVersion(this) + "\nNo ads, no accounts. Error reports go to Sentry, secrets masked.");
         about.setPadding(Ui.dp(this, 14), 0, 0, 0);
         left.addView(about);
         root.addView(left, Ui.lp(Ui.dp(this, 340), -1));
