@@ -65,7 +65,9 @@ public final class DvrClient {
             ch.group = c.optString("group", "");
             String logo = c.optString("logo", "");
             ch.logoUrl = logo.isEmpty() ? null : logo;
-            ch.streamUrl = base + "/live/" + Uri.encode(ch.dvrId) + keyParam();
+            // HLS channels (most IPTV): the provider's playlist through the DVR, so the player streams it
+            // as HLS, the same way it does a playlist it reads itself. Others: the DVR's continuous stream.
+            ch.streamUrl = base + "/live/" + Uri.encode(ch.dvrId) + (c.optBoolean("hls") ? ".m3u8" : "") + keyParam();
             JSONArray airs = row.optJSONArray("airings");
             for (int j = 0; airs != null && j < airs.length(); j++) {
                 JSONObject a = airs.getJSONObject(j);
