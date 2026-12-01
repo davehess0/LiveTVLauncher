@@ -133,6 +133,58 @@ public final class DvrStore {
         a.startActivity(i);
     }
 
+    // ---- Hold OK on a recording ----
+
+    /**
+     * The menu for a recording in the Recordings row: Resume / Play from the beginning, Mark as
+     * watched, Delete (asks first), Stop recording while it records, and All recordings.
+     */
+    public void recordingMenu(Activity a, android.view.View anchor, PlexClient.Item it) {
+        DvrClient.Recording r = null;
+        for (DvrClient.Recording x : recs) if (x.id.equals(it.ratingKey)) { r = x; break; }
+        if (r == null) { PlexStore.choose(a, anchor, it); return; }
+        final DvrClient.Recording rec = r;
+        String name = rec.title + (rec.episode.isEmpty() ? "" : " · " + rec.episode);
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        if (rec.bytes > 0 && rec.position > 30 && !rec.watched) {
+            labels.add("▶  Resume from " + clock(rec.position));
+            acts.add(() -> open(a, it, false));
+            labels.add("Play from the beginning");
+            acts.add(() -> open(a, it, true));
+        } else if (rec.bytes > 0) {
+            labels.add("▶  Play");
+            acts.add(() -> open(a, it, true));
+        }
+        if ("recording".equals(rec.status)) {
+            labels.add("■  Stop recording");
+            acts.add(() -> act(a, null, "Stopping the recording", d -> d.cancel(rec.id)));
+        } else {
+            labels.add(rec.watched ? "Mark as not watched" : "Mark as watched");
+            acts.add(() -> act(a, null, rec.watched ? "Marked as not watched" : "Marked as watched",
+                    d -> d.setWatched(rec.id, !rec.watched)));
+            labels.add("Delete recording…");
+            acts.add(() -> {
+                android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(a)
+                        .setTitle("Delete " + name + "?")
+                        .setMessage("The file is removed from the DVR.")
+                        .setPositiveButton("Delete", (x, w) -> act(a, null, "Deleted " + name, d -> d.delete(rec.id)))
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).requestFocus(); // the safe choice is selected
+            });
+        }
+        labels.add("All recordings…");
+        acts.add(() -> a.startActivity(new android.content.Intent(a, RecordingsActivity.class)));
+        AppMenu.show(a, anchor, labels.toArray(new String[0]), acts.toArray(new Runnable[0]));
+    }
+
+    private static String clock(long sec) {
+        long h = sec / 3600, m = (sec % 3600) / 60, s = sec % 60;
+        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
+                : String.format(java.util.Locale.US, "%d:%02d", m, s);
+    }
+
     // ---- Record ----
 
     /** Menu labels and actions for recording a show from the guide (for a DVR channel). */
