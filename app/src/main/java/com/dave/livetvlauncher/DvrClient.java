@@ -95,6 +95,8 @@ public final class DvrClient {
         public long start, end, position, bytes;
         public int padBefore, padAfter;
         public boolean watched;
+        /** Commercial breaks the DVR found: start, end, start, end… (seconds into the file). */
+        public double[] commercials;
 
         /** The length of the file: the show plus the padding recorded before and after it. */
         public long lengthSec() { return (end + padAfter) - (start - padBefore); }
@@ -124,6 +126,14 @@ public final class DvrClient {
             r.position = o.optLong("position");
             r.bytes = o.optLong("bytes");
             r.watched = o.optBoolean("watched");
+            JSONArray cs = o.optJSONArray("commercials");
+            if (cs != null && cs.length() > 0) {
+                r.commercials = new double[cs.length() * 2];
+                for (int k = 0; k < cs.length(); k++) {
+                    r.commercials[2 * k] = cs.getJSONArray(k).getDouble(0);
+                    r.commercials[2 * k + 1] = cs.getJSONArray(k).getDouble(1);
+                }
+            }
             out.add(r);
         }
         return out;

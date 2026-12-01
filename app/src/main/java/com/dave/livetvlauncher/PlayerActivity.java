@@ -93,7 +93,8 @@ public final class PlayerActivity extends Activity {
                 .putExtra("token", token)
                 .putExtra("server", it.source)
                 .putExtra("mediaSourceId", it.mediaSourceId)
-                .putExtra("userId", userId);
+                .putExtra("userId", userId)
+                .putExtra("commercials", it.commercials);
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -108,6 +109,44 @@ public final class PlayerActivity extends Activity {
     /** Playing a Live TV Home DVR recording (progress goes back to the DVR). */
     private boolean dvrMode;
     private DvrClient dvr;
+    /** DVR recording: its commercial breaks (start, end pairs in seconds), or null. */
+    private double[] commercials;
+    private TextView skipHint;
+    /** The break the viewer chose to sit through (not offered again). */
+    private int dismissedBreak = -1;
+
+    /** The break playing now (index of its start in commercials), or -1. */
+    private int currentBreak() {
+        if (commercials == null) return -1;
+        double s = posMs() / 1000.0;
+        for (int i = 0; i + 1 < commercials.length; i += 2) {
+            if (s >= commercials[i] && s < commercials[i + 1] - 1) return i;
+        }
+        return -1;
+    }
+
+    /** Shows "Commercial · OK to skip" while a break plays. */
+    private final Runnable breakCheck = new Runnable() {
+        @Override public void run() {
+            int b = currentBreak();
+            if (b != dismissedBreak && b >= 0) {
+                if (skipHint == null) {
+                    skipHint = Ui.text(PlayerActivity.this, 18, Ui.TEXT, true);
+                    skipHint.setBackground(Ui.rounded(0xCC1C1F27, Ui.dp(PlayerActivity.this, 24), 0x55FFFFFF, Ui.dp(PlayerActivity.this, 1)));
+                    skipHint.setPadding(Ui.dp(PlayerActivity.this, 22), Ui.dp(PlayerActivity.this, 12), Ui.dp(PlayerActivity.this, 22), Ui.dp(PlayerActivity.this, 12));
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.END);
+                    lp.setMargins(0, 0, Ui.dp(PlayerActivity.this, 48), Ui.dp(PlayerActivity.this, 48));
+                    root.addView(skipHint, lp);
+                }
+                long left = Math.round(commercials[b + 1] - posMs() / 1000.0);
+                skipHint.setText("Commercial · " + left + " s   ·   OK to skip  ▶▶");
+                skipHint.setVisibility(View.VISIBLE);
+            } else if (skipHint != null) {
+                skipHint.setVisibility(View.GONE);
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
     private String mediaSourceId;
     private boolean jellyStarted;
     private final Runnable reporter = new Runnable() {
@@ -303,6 +342,7 @@ public final class PlayerActivity extends Activity {
                 mediaKind = "dvr";
                 dvrMode = true;
                 dvr = new DvrClient(plexBase, plexToken);
+                commercials = in.getDoubleArrayExtra("commercials");
             } else if (kind != null && !"plex".equals(kind)) {
                 mediaKind = kind;
                 mediaSourceId = in.getStringExtra("mediaSourceId");
@@ -1054,6 +1094,10 @@ public final class PlayerActivity extends Activity {
         bannerTitle.setText(nums[0]);
         showPlexBanner();
         handler.postDelayed(reporter, 10_000);
+        if (commercials != null) {
+            AppLog.i("DVR", (commercials.length / 2) + " commercial breaks in this recording");
+            handler.postDelayed(breakCheck, 1000);
+        }
     }
 
     private void showPlexBanner() {
@@ -1119,6 +1163,14 @@ public final class PlayerActivity extends Activity {
             return true;
         }
         if (player == null && vlc == null) return false;
+        // In a commercial break of a DVR recording: OK skips to the end of it.
+        int b = currentBreak();
+        if (b >= 0 && b != dismissedBreak && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            AppLog.i("DVR", "Skipped a commercial break (" + Math.round(commercials[b + 1] - commercials[b]) + " s)");
+            seekToMs((long) (commercials[b + 1] * 1000));
+            if (skipHint != null) skipHint.setVisibility(View.GONE);
+            return true;
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:

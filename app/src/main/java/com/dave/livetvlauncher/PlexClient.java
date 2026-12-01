@@ -40,6 +40,8 @@ public final class PlexClient {
         public String rating = "";      // e.g. "8.1"
         public String discoverKey = ""; // the title's id in Plex Discover (for the Watchlist)
         public boolean onWatchlist;
+        /** DVR recordings: commercial breaks as start, end pairs (seconds into the file). */
+        public double[] commercials;
 
         public float progress() {
             return durationMs > 0 ? Math.min(1f, viewOffsetMs / (float) durationMs) : 0f;

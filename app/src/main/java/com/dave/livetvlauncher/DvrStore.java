@@ -112,6 +112,7 @@ public final class DvrStore {
             it.partKey = dvr.streamUrl(r.id);
             it.viewOffsetMs = r.position * 1000L;
             it.durationMs = r.lengthSec() * 1000L;
+            it.commercials = r.commercials;
             out.add(it);
             if (out.size() >= 30) break;
         }
