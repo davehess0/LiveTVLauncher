@@ -105,6 +105,9 @@ public final class PlayerActivity extends Activity {
     /** Which server the video is from: "plex", or JellyfinClient.JELLYFIN / EMBY. */
     private String mediaKind = "plex";
     private JellyfinClient jelly;
+    /** Playing a Live TV Home DVR recording (progress goes back to the DVR). */
+    private boolean dvrMode;
+    private DvrClient dvr;
     private String mediaSourceId;
     private boolean jellyStarted;
     private final Runnable reporter = new Runnable() {
@@ -195,7 +198,7 @@ public final class PlayerActivity extends Activity {
                 AppLog.e("Player", (plexMode ? serverName() + " item" : "Channel " + nums[index]) + ": " + why, null);
                 if (plexMode) {
                     plexFailed = true;
-                    showError(jelly == null
+                    showError(jelly == null && !dvrMode
                             ? "This file can't play here, even with VLC.\n\nPress OK to open it in the Plex app, or Back to return."
                             : "This file can't play here, even with VLC.\n\nPress Back to return.");
                 } else {
@@ -296,7 +299,11 @@ public final class PlayerActivity extends Activity {
             plexDurationMs = in.getLongExtra("durationMs", 0);
             plex = new PlexClient(prefs.clientId());
             String kind = in.getStringExtra("server");
-            if (kind != null && !"plex".equals(kind)) {
+            if ("dvr".equals(kind)) {
+                mediaKind = "dvr";
+                dvrMode = true;
+                dvr = new DvrClient(plexBase, plexToken);
+            } else if (kind != null && !"plex".equals(kind)) {
                 mediaKind = kind;
                 mediaSourceId = in.getStringExtra("mediaSourceId");
                 if (mediaSourceId == null) mediaSourceId = plexKey;
@@ -924,7 +931,7 @@ public final class PlayerActivity extends Activity {
                     if (decoderProblem) { switchPlexToVlc(e.getErrorCodeName()); return; }
                     plexFailed = true;
                     showError("This file can't play in the built-in player (" + e.getErrorCodeName() + ").\n\n"
-                            + (jelly == null ? "Press OK to open it in the Plex app, or Back to return." : "Press Back to return."));
+                            + (jelly == null && !dvrMode ? "Press OK to open it in the Plex app, or Back to return." : "Press Back to return."));
                     return;
                 }
                 if (decoderProblem) { switchLiveToVlc(e.getErrorCodeName()); return; }
@@ -1014,14 +1021,15 @@ public final class PlayerActivity extends Activity {
         net.execute(() -> {
             List<PlexClient.SubFile> subs = java.util.Collections.emptyList();
             try {
-                subs = jelly != null ? jelly.subtitleFiles(plexKey) : plex.subtitleFiles(plexBase, plexToken, plexKey);
+                // A DVR recording is the broadcast itself: its captions are inside the stream.
+                if (!dvrMode) subs = jelly != null ? jelly.subtitleFiles(plexKey) : plex.subtitleFiles(plexBase, plexToken, plexKey);
             } catch (Exception e) {
                 AppLog.w("Player", serverName() + ": couldn't list subtitle files (" + e.getClass().getSimpleName() + ")");
             }
             final List<PlexClient.SubFile> files = subs;
-            final float serverFps = jelly != null ? jelly.lastFrameRate : plex.lastFrameRate;
-            boolean converted = chooseOriginalOrConverted();
-            if (!converted) checkProfile7(jelly != null ? jelly.lastDvProfile : plex.lastDvProfile);
+            final float serverFps = dvrMode ? 0 : jelly != null ? jelly.lastFrameRate : plex.lastFrameRate;
+            boolean converted = !dvrMode && chooseOriginalOrConverted();
+            if (!converted && !dvrMode) checkProfile7(jelly != null ? jelly.lastDvProfile : plex.lastDvProfile);
             handler.post(() -> switchDisplayThen(serverFps, () -> {
                 if (player == null || vlc != null) return; // closed, or already handed to VLC
                 MediaItem.Builder mi = new MediaItem.Builder().setUri(Uri.parse(urls[0]));
@@ -1042,7 +1050,7 @@ public final class PlayerActivity extends Activity {
             }));
         });
         bannerChannel.setText(serverName().toUpperCase(java.util.Locale.US));
-        bannerChannel.setTextColor(jelly == null ? Ui.PLEX : JellyfinClient.EMBY.equals(mediaKind) ? 0xFF52B54B : 0xFFAA5CC3);
+        bannerChannel.setTextColor(dvrMode ? Ui.LIVE_RED : jelly == null ? Ui.PLEX : JellyfinClient.EMBY.equals(mediaKind) ? 0xFF52B54B : 0xFFAA5CC3);
         bannerTitle.setText(nums[0]);
         showPlexBanner();
         handler.postDelayed(reporter, 10_000);
@@ -1080,6 +1088,13 @@ public final class PlayerActivity extends Activity {
         }
         final long pos = posMs();
         final long dur = durMs();
+        if (dvrMode) {
+            final boolean watched = dur > 0 && pos > dur * 0.9;
+            final DvrClient d = dvr;
+            final String id = plexKey;
+            net.execute(() -> d.progress(id, pos / 1000, watched));
+            return;
+        }
         if (jelly != null) {
             // The first report starts the session; the server marks it watched near the end by itself.
             final String st = "stopped".equals(state) ? "stopped" : !jellyStarted ? "playing" : state;
@@ -1097,7 +1112,7 @@ public final class PlayerActivity extends Activity {
     }
 
     private boolean onPlexKey(int keyCode) {
-        if (plexFailed && jelly == null && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+        if (plexFailed && jelly == null && !dvrMode && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
             AppLog.i("Plex", "Falling back to the Plex app for " + nums[0]);
             PlexStore.openInPlexApp(this, plexKey, plexStartMs);
             finish();

@@ -114,6 +114,7 @@ public final class ChannelStore {
         loading = true;
         final Prefs prefs = new Prefs(ctx);
         final String ip = prefs.tunerIp();
+        final String dvrUrl = prefs.dvrUrl(), dvrKey = prefs.dvrKey();
         final String tunarrUrl = prefs.tunarrUrl();
         final List<Prefs.IptvSource> iptvSources = prefs.iptvSources();
         final java.util.Set<String> iptvFavs = prefs.iptvFavorites();
@@ -123,7 +124,24 @@ public final class ChannelStore {
                 List<Channel> merged = new ArrayList<>();
                 String hdhrStatus;
                 Exception hdhrError = null;
-                try {
+                // A linked DVR serves the antenna channels (and any it has from IPTV), so recordings and
+                // TVs share its tuners. If it doesn't answer, the tuner is used directly, as without one.
+                List<Channel> fromDvr = null;
+                boolean dvrFailed = false;
+                if (!dvrUrl.isEmpty()) {
+                    try {
+                        fromDvr = new DvrClient(dvrUrl, dvrKey).channels();
+                        if (fromDvr.isEmpty()) throw new Exception("the DVR has no channels yet");
+                    } catch (Exception e) {
+                        fromDvr = null;
+                        dvrFailed = true;
+                        AppLog.e("Channels", "DVR at " + dvrUrl + " didn't answer (" + e.getMessage() + "); using the tuner directly", null);
+                    }
+                }
+                if (fromDvr != null) {
+                    merged.addAll(fromDvr);
+                    hdhrStatus = fromDvr.size() + " channels from the DVR";
+                } else try {
                     HdhrClient.Result r;
                     try {
                         r = HdhrClient.load(ip);
@@ -212,9 +230,9 @@ public final class ChannelStore {
                 for (Channel c : merged) if (c.iptv) c.favorite = iptvFavs.contains(c.favKey());
                 java.util.Collections.sort(merged, java.util.Comparator.comparingDouble(Channel::sortKey));
                 all = Collections.unmodifiableList(merged);
-                status = hdhrStatus + tunarrStatus + iptvStatus;
+                status = hdhrStatus + (dvrFailed ? " · DVR not answering (using the tuner directly)" : "") + tunarrStatus + iptvStatus;
                 loadedAt = System.currentTimeMillis();
-                scheduleRetry(hdhrError != null || tunarrFailed || iptvFailed);
+                scheduleRetry(hdhrError != null || tunarrFailed || iptvFailed || dvrFailed);
                 AppLog.i("Channels", "Loaded " + merged.size() + " channels · " + status
                         + (retryAt > 0 ? " · next retry in " + (retryAt - loadedAt) / 1000 + " s" : ""));
             } catch (Exception e) {

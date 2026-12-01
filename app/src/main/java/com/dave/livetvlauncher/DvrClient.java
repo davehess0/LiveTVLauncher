@@ -1,0 +1,246 @@
+package com.dave.livetvlauncher;
+
+import android.net.Uri;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Live TV Home DVR (github.com/davehess0/LiveTVHomeDVR), a server on the home network that owns the
+ * tuners, records, and serves live TV. Only used once one is linked in Settings: with no DVR, nothing
+ * here runs.
+ */
+public final class DvrClient {
+    public static final int PORT = 8866;
+    private static final String NAME = "Live TV Home DVR";
+
+    private final String base, key;
+
+    public DvrClient(String base, String key) {
+        this.base = strip(base);
+        this.key = key == null ? "" : key.trim();
+    }
+
+    static String strip(String s) {
+        s = s == null ? "" : s.trim();
+        if (!s.isEmpty() && !s.matches("(?i)^https?://.*")) s = "http://" + s;
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        // An address without a port is the DVR's own port.
+        if (!s.isEmpty() && Uri.parse(s).getPort() < 0) s = s + ":" + PORT;
+        return s;
+    }
+
+    public String base() { return base; }
+
+    /** "?key=…" for links a player opens itself (it can't send a header). */
+    private String keyParam() { return key.isEmpty() ? "" : "?key=" + Uri.encode(key); }
+
+    // ---- live TV ----
+
+    /** The server's channels with a day of guide; each plays through the server (/live/…). */
+    public List<Channel> channels() throws Exception {
+        long now = System.currentTimeMillis() / 1000L;
+        JSONArray rows = new JSONArray(request("GET", "/api/guide?start=" + (now - 3600) + "&hours=25", null));
+        List<Channel> out = new ArrayList<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i), c = row.getJSONObject("channel");
+            Channel ch = new Channel();
+            ch.dvr = true;
+            ch.dvrId = c.getString("id");
+            ch.number = c.optString("number");
+            ch.name = c.optString("name");
+            ch.hd = c.optBoolean("hd");
+            ch.favorite = c.optBoolean("favorite");
+            ch.group = c.optString("group", "");
+            String logo = c.optString("logo", "");
+            ch.logoUrl = logo.isEmpty() ? null : logo;
+            ch.streamUrl = base + "/live/" + Uri.encode(ch.dvrId) + keyParam();
+            JSONArray airs = row.optJSONArray("airings");
+            for (int j = 0; airs != null && j < airs.length(); j++) {
+                JSONObject a = airs.getJSONObject(j);
+                Channel.Airing ai = new Channel.Airing();
+                ai.start = a.getLong("start");
+                ai.end = a.getLong("end");
+                ai.title = a.optString("title");
+                ai.episodeTitle = a.optString("episodeTitle", "");
+                ai.episodeNumber = a.optString("episode", "");
+                ai.synopsis = a.optString("synopsis", "");
+                String img = a.optString("image", "");
+                ai.imageUrl = img.isEmpty() ? null : img;
+                ch.airings.add(ai);
+            }
+            out.add(ch);
+        }
+        return out;
+    }
+
+    // ---- recordings ----
+
+    public static final class Recording {
+        public String id = "", channelId = "", channelNumber = "", channelName = "", title = "", episode = "",
+                episodeTitle = "", synopsis = "", image = "", status = "", ruleId = "";
+        public long start, end, position, bytes;
+        public int padBefore, padAfter;
+        public boolean watched;
+
+        /** The length of the file: the show plus the padding recorded before and after it. */
+        public long lengthSec() { return (end + padAfter) - (start - padBefore); }
+    }
+
+    public List<Recording> recordings() throws Exception {
+        JSONArray a = new JSONArray(request("GET", "/api/recordings", null));
+        List<Recording> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Recording r = new Recording();
+            r.id = o.optString("id");
+            r.channelId = o.optString("channelId");
+            r.channelNumber = o.optString("channelNumber");
+            r.channelName = o.optString("channelName");
+            r.title = o.optString("title");
+            r.episode = o.optString("episode", "");
+            r.episodeTitle = o.optString("episodeTitle", "");
+            r.synopsis = o.optString("synopsis", "");
+            r.image = o.optString("image", "");
+            r.status = o.optString("status");
+            r.ruleId = o.optString("ruleId", "");
+            r.start = o.optLong("start");
+            r.end = o.optLong("end");
+            r.padBefore = o.optInt("padBefore");
+            r.padAfter = o.optInt("padAfter");
+            r.position = o.optLong("position");
+            r.bytes = o.optLong("bytes");
+            r.watched = o.optBoolean("watched");
+            out.add(r);
+        }
+        return out;
+    }
+
+    public String streamUrl(String recordingId) {
+        return base + "/api/recordings/" + Uri.encode(recordingId) + "/stream" + keyParam();
+    }
+
+    /** Record the airing on a channel at a time. */
+    public void record(String channelId, long start) throws Exception {
+        request("POST", "/api/recordings", new JSONObject().put("channelId", channelId).put("start", start).toString());
+    }
+
+    /** Record the series: mode "new" (new episodes) or "all" (every episode not recorded yet). Returns how many it scheduled. */
+    public int recordSeries(String channelId, long start, String mode, boolean anyChannel) throws Exception {
+        JSONObject o = new JSONObject(request("POST", "/api/rules", new JSONObject().put("channelId", channelId)
+                .put("start", start).put("mode", mode).put("anyChannel", anyChannel).toString()));
+        return o.optInt("scheduled");
+    }
+
+    /** Cancel a scheduled recording (a series won't schedule that airing again) or stop one in progress. */
+    public void cancel(String recordingId) throws Exception {
+        request("DELETE", "/api/recordings/" + Uri.encode(recordingId), null);
+    }
+
+    public void progress(String recordingId, long positionSec, boolean watched) {
+        try {
+            request("PUT", "/api/recordings/" + Uri.encode(recordingId) + "/progress",
+                    new JSONObject().put("position", positionSec).put("watched", watched).toString());
+        } catch (Exception ignored) { }
+    }
+
+    // ---- finding the server ----
+
+    /** True if a Live TV Home DVR answers at this address (and accepts the key). */
+    public boolean answers() {
+        try {
+            return NAME.equals(new JSONObject(request("GET", "/api/status", null)).optString("name"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Looks for DVR servers on the home network: every address on this device's /24 at the DVR's
+     * port, a few dozen at a time. Takes a few seconds. Returns their addresses.
+     */
+    public static List<String> find() {
+        List<String> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        String me = PhoneSetupServer.lanAddress();
+        if (me == null) return out;
+        String prefix = me.substring(0, me.lastIndexOf('.') + 1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(32);
+        for (int i = 1; i < 255; i++) {
+            final String host = prefix + i;
+            pool.execute(() -> {
+                try (java.net.Socket s = new java.net.Socket()) {
+                    s.connect(new java.net.InetSocketAddress(host, PORT), 400);
+                } catch (Exception e) {
+                    return;
+                }
+                DvrClient c = new DvrClient(host, "");
+                if (c.answers() || c.needsKey()) out.add(c.base);
+            });
+        }
+        pool.shutdown();
+        try { pool.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** A server that turned us away for want of its API key. */
+    public boolean needsKey() {
+        try {
+            request("GET", "/api/status", null);
+            return false;
+        } catch (KeyNeeded e) {
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static final class KeyNeeded extends Exception {
+        KeyNeeded() { super("The DVR needs its API key (Settings › DVR server › API key)"); }
+    }
+
+    // ---- http ----
+
+    private String request(String method, String path, String json) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(4000);
+        c.setReadTimeout(20000);
+        c.setRequestProperty("Accept", "application/json");
+        if (!key.isEmpty()) c.setRequestProperty("X-Api-Key", key);
+        try {
+            if (json != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes("UTF-8")); }
+            }
+            int code = c.getResponseCode();
+            if (code == 401) throw new KeyNeeded();
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (in != null) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+            }
+            String body = out.toString("UTF-8");
+            if (code >= 400) {
+                String msg = "DVR answered HTTP " + code;
+                try { msg = new JSONObject(body).optString("error", msg); } catch (Exception ignored) { }
+                throw new Exception(msg);
+            }
+            return body;
+        } finally {
+            c.disconnect();
+        }
+    }
+}

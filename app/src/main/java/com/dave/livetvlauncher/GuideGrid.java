@@ -515,7 +515,8 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
             cell.setPadding(Ui.dp(host, 10), 0, Ui.dp(host, 8), 0);
             boolean reminder = !noGuide.contains(a) && reminderKeys.contains(Reminders.Reminder.key(ch.number, a.start));
             TextView t = Ui.text(host, 14, Ui.TEXT, true);
-            t.setText((a.start < ws ? "‹ " : "") + (reminder ? "🔔 " : "") + a.title);
+            boolean recording = ch.dvr && !noGuide.contains(a) && DvrStore.get().upcoming(ch, a.start) != null;
+            t.setText((a.start < ws ? "‹ " : "") + (recording ? "● " : "") + (reminder ? "🔔 " : "") + a.title);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             cell.addView(t);
@@ -703,6 +704,7 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
         }
         dDesc.setText(a.synopsis);
         dHint.setText((onNow ? "OK  Watch now" : reminder ? "OK  Cancel reminder or watch" : "OK  Remind me or watch")
+                + (ch.dvr && !none ? "      Hold OK  Record" : "")
                 + "      ◀ ▶  Time      ▲ ▼  Channels      Rewind / Fast-forward  2 hours      CH ±  Page");
     }
 
@@ -782,7 +784,7 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
     /** Hold OK on an IPTV channel: Add to / Remove from favorites (they sort to the top of the IPTV channels). */
     private void holdOk() {
         Channel ch = channels.get(sel);
-        if (!ch.iptv) { choose(); return; }
+        if (!ch.iptv && !ch.dvr) { choose(); return; }
         Channel.Airing a = selShow;
         long now = nowSec();
         boolean later = a != null && !noGuide.contains(a) && a.start > now;
@@ -796,13 +798,22 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
             labels.add("Watch " + ch.number + " now");
             acts.add(() -> watch(ch));
         }
-        labels.add(ch.favorite ? "Remove from favorites" : "Add to favorites");
-        acts.add(() -> {
-            boolean on = ChannelStore.get().toggleFavorite(host, ch);
-            android.widget.Toast.makeText(host, ch.number + (on ? " added to favorites" : " removed from favorites"),
-                    android.widget.Toast.LENGTH_SHORT).show();
-            rebuild(true, new ArrayList<>(channels)); // same order: just the ★ changes
+        // A DVR channel: record this show, or its series.
+        DvrStore.get().addRecordItems(host, ch, a == null || noGuide.contains(a) ? null : a, labels, acts, () -> {
+            drawStrip(sel);
+            highlight();
+            showDetails();
         });
+        if (ch.iptv) {
+            labels.add(ch.favorite ? "Remove from favorites" : "Add to favorites");
+            acts.add(() -> {
+                boolean on = ChannelStore.get().toggleFavorite(host, ch);
+                android.widget.Toast.makeText(host, ch.number + (on ? " added to favorites" : " removed from favorites"),
+                        android.widget.Toast.LENGTH_SHORT).show();
+                rebuild(true, new ArrayList<>(channels)); // same order: just the ★ changes
+            });
+        }
+        if (labels.isEmpty()) { choose(); return; }
         View anchorView = selCell != null ? selCell : rowViews.get(sel);
         AppMenu.show(host, anchorView, labels.toArray(new String[0]), acts.toArray(new Runnable[0]));
     }

@@ -504,6 +504,16 @@ public abstract class HomeLayout {
             Ui.roundCorners(iv, dp(16));
             poster.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
             ImageLoader.load(iv, it.posterUrl, dp(posterWDp));
+            if ("dvr".equals(it.source) && it.posterUrl == null) {
+                // A DVR recording the guide had no picture for: its title on the tile instead.
+                TextView name = Ui.text(c, 17, Ui.TEXT, true);
+                name.setText(it.title);
+                name.setSingleLine(false);
+                name.setMaxLines(4);
+                name.setGravity(Gravity.CENTER);
+                name.setPadding(dp(12), dp(12), dp(12), dp(12));
+                poster.addView(name, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            }
             if (showProgress) {
                 Ui.ProgressLine pl = new Ui.ProgressLine(c, Ui.TEXT);
                 pl.setProgress(it.progress());
@@ -636,6 +646,11 @@ public abstract class HomeLayout {
         if (cw != null) {
             target.addView(section("Continue Watching"));
             target.addView(cw);
+        }
+        View dv = plexRow(lib.dvrRecordings, true, posterWDp); // only with a DVR linked
+        if (dv != null) {
+            target.addView(section("Recordings"));
+            target.addView(dv);
         }
         View rm = plexRow(lib.recentMovies, false, posterWDp);
         if (rm != null) {

@@ -285,12 +285,14 @@ public final class SettingsActivity extends Activity {
         heading(SOURCES, "Live TV and media servers");
         row("Set up from your phone", "Scan a QR code to enter addresses on your phone", v -> showPhoneSetup());
 
-        int hdhrN = 0, tunarrN = 0, iptvCount = 0;
+        int hdhrN = 0, tunarrN = 0, iptvCount = 0, dvrN = 0;
         for (Channel c : ChannelStore.get().all()) {
             if (c.iptv) iptvCount++;
             else if (c.tunarr) tunarrN++;
+            else if (c.dvr) dvrN++;
             else hdhrN++;
         }
+        final int dvrCount = dvrN;
         final int iptvN = iptvCount;
 
         group("HDHomeRun", (prefs.tunerIp().isEmpty() ? "Automatic" : prefs.tunerIp())
@@ -301,6 +303,22 @@ public final class SettingsActivity extends Activity {
                 prefs.setFavoritesOnly(!prefs.favoritesOnly());
                 render();
             });
+        });
+        group("DVR server", prefs.dvrUrl().isEmpty() ? "Off" : dvrCount > 0 ? dvrCount + " channels · " + prefs.dvrUrl() : "Not answering · " + prefs.dvrUrl(),
+                prefs.dvrUrl().isEmpty() ? DOT_OFF : dvrCount > 0 ? DOT_OK : DOT_WARN, () -> {
+            row("Find the DVR on the network", "Live TV Home DVR, the recording server for a NAS", v -> findDvr());
+            row("DVR server address", prefs.dvrUrl().isEmpty() ? "Off · click to add" : prefs.dvrUrl(), v -> askDvrUrl());
+            if (!prefs.dvrUrl().isEmpty()) {
+                row("API key", prefs.dvrKey().isEmpty() ? "None (only needed if the server has DVR_API_KEY)" : "Set · click to change", v -> askDvrKey());
+                row("Stop using the DVR", "Go back to reading the tuner directly", v -> {
+                    prefs.setDvrUrl("");
+                    prefs.setDvrKey("");
+                    AppLog.i("DVR", "DVR unlinked");
+                    ChannelStore.get().refresh(this);
+                    DvrStore.get().refresh(this);
+                    render();
+                });
+            }
         });
         group("Tunarr", prefs.tunarrUrl().isEmpty() ? "Off" : tunarrN + " channels · " + prefs.tunarrUrl(),
                 prefs.tunarrUrl().isEmpty() ? DOT_OFF : tunarrN > 0 ? DOT_OK : DOT_WARN, () -> {
@@ -712,6 +730,89 @@ public final class SettingsActivity extends Activity {
                 .show();
         if (found.isEmpty())
             Toast.makeText(this, "Check Tunarr is running and on the same network, or enter its address.", Toast.LENGTH_LONG).show();
+    }
+
+    // ---- Live TV Home DVR ----
+
+    private void findDvr() {
+        AlertDialog searching = new AlertDialog.Builder(this)
+                .setTitle("Looking for the DVR…")
+                .setMessage("Searching your home network. This takes a few seconds.")
+                .setNegativeButton("Cancel", null)
+                .show();
+        net.execute(() -> {
+            java.util.List<String> found = DvrClient.find();
+            ui.post(() -> {
+                if (!searching.isShowing()) return;
+                searching.dismiss();
+                java.util.List<CharSequence> items = new java.util.ArrayList<>();
+                for (String f : found) items.add((f.equals(DvrClient.strip(prefs.dvrUrl())) ? "✓  " : "") + "Live TV Home DVR\n" + f);
+                items.add("Enter an address…");
+                new AlertDialog.Builder(this)
+                        .setTitle(found.isEmpty() ? "No DVR found" : found.size() == 1 ? "Found 1 DVR" : "Found " + found.size() + " DVRs")
+                        .setItems(items.toArray(new CharSequence[0]), (d, which) -> {
+                            if (which < found.size()) useDvr(found.get(which)); else askDvrUrl();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                if (found.isEmpty())
+                    Toast.makeText(this, "Check the DVR is running and on the same network, or enter its address.", Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    private void askDvrUrl() {
+        EditText in = new EditText(this);
+        in.setHint("e.g. 192.168.1.20 or http://nas.local:8866 (blank to turn off)");
+        in.setText(prefs.dvrUrl());
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this)
+                .setTitle("DVR server")
+                .setMessage("Live TV goes through the DVR so it can share the tuners with recordings, and you can record from the Full Guide.")
+                .setView(in)
+                .setPositiveButton("Save", (d, w) -> {
+                    String v = in.getText().toString().trim();
+                    if (v.isEmpty()) { prefs.setDvrUrl(""); ChannelStore.get().refresh(this); DvrStore.get().refresh(this); render(); }
+                    else useDvr(DvrClient.strip(v));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void askDvrKey() {
+        EditText in = new EditText(this);
+        in.setHint("The server's DVR_API_KEY");
+        in.setText(prefs.dvrKey());
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this)
+                .setTitle("DVR API key")
+                .setView(in)
+                .setPositiveButton("Save", (d, w) -> {
+                    prefs.setDvrKey(in.getText().toString());
+                    ChannelStore.get().refresh(this);
+                    DvrStore.get().refresh(this);
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Link a DVR: check it answers first, and ask for its key if it wants one. */
+    private void useDvr(String url) {
+        net.execute(() -> {
+            DvrClient c = new DvrClient(url, prefs.dvrKey());
+            boolean ok = c.answers(), key = !ok && c.needsKey();
+            ui.post(() -> {
+                prefs.setDvrUrl(url);
+                AppLog.i("DVR", "DVR linked at " + url + (ok ? "" : key ? " (needs its API key)" : " (not answering yet)"));
+                Toast.makeText(this, ok ? "Using the DVR at " + url : key ? "This DVR needs its API key" : "Saved, but the DVR isn't answering yet",
+                        Toast.LENGTH_LONG).show();
+                ChannelStore.get().refresh(this);
+                DvrStore.get().refresh(this);
+                render();
+                if (key) askDvrKey();
+            });
+        });
     }
 
     private void askTunarrUrl() {

@@ -257,6 +257,12 @@ public final class Prefs {
     public String plexToken() { return sp.getString("plexToken", ""); }
     public void setPlexToken(String v) { sp.edit().putString("plexToken", v == null ? "" : v.trim()).apply(); }
     /** The plex.tv sign-in itself (not the server's token): lets the app find the server again if it moves. */
+    /** Live TV Home DVR server ("" = none: everything DVR-related stays off). */
+    public String dvrUrl() { return sp.getString("dvrUrl", ""); }
+    public void setDvrUrl(String v) { sp.edit().putString("dvrUrl", v == null ? "" : v.trim()).apply(); }
+    /** Its API key, if it was set up with one (DVR_API_KEY). */
+    public String dvrKey() { return sp.getString("dvrKey", ""); }
+    public void setDvrKey(String v) { sp.edit().putString("dvrKey", v == null ? "" : v.trim()).apply(); }
     public String plexUserToken() { return sp.getString("plexUserToken", ""); }
     public void setPlexUserToken(String v) { sp.edit().putString("plexUserToken", v == null ? "" : v.trim()).apply(); }
     /** Rows from Plex Discover (trending movies and shows, your Plex Watchlist) on the home screen. */

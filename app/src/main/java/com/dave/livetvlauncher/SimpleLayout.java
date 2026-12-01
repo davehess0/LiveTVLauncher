@@ -100,6 +100,11 @@ public final class SimpleLayout extends HomeLayout {
             plexBox.addView(section("Continue Watching"));
             plexBox.addView(cw);
         }
+        View dv = plexRow(lib.dvrRecordings, true, 110); // only with a DVR linked
+        if (dv != null) {
+            plexBox.addView(section("Recordings"));
+            plexBox.addView(dv);
+        }
         for (PlexClient.Row r : lib.discover) {
             View v = plexRow(r.items, false, 110);
             if (v == null) continue;

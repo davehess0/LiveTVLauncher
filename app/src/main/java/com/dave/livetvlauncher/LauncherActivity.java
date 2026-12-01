@@ -73,6 +73,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
             ChannelStore.get().refreshIfStale(LauncherActivity.this, REFRESH_MS);
             PlexStore.get().refreshIfStale(LauncherActivity.this, REFRESH_MS);
             MediaStore.get().refreshIfStale(LauncherActivity.this, REFRESH_MS);
+            DvrStore.get().refreshIfStale(LauncherActivity.this, REFRESH_MS);
             Weather.get().refreshIfStale(LauncherActivity.this, weatherLoaded);
             Weather.get().refreshAlertsIfStale(LauncherActivity.this, alertsChanged);
             handler.postDelayed(this, TICK_MS);
@@ -173,16 +174,19 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         ChannelStore.get().addListener(this);
         PlexStore.get().addListener(plexListener);
         MediaStore.get().addListener(plexListener);
+        DvrStore.get().addListener(plexListener);
         rebuild();
         ChannelStore.get().refresh(this);
         PlexStore.get().refresh(this);
         MediaStore.get().refresh(this);
+        DvrStore.get().refresh(this);
     }
 
     @Override protected void onDestroy() {
         ChannelStore.get().removeListener(this);
         PlexStore.get().removeListener(plexListener);
         MediaStore.get().removeListener(plexListener);
+        DvrStore.get().removeListener(plexListener);
         super.onDestroy();
     }
 
@@ -284,6 +288,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         // Plex refreshes more often so Continue Watching reflects what you just watched.
         PlexStore.get().refreshIfStale(this, 60_000L);
         MediaStore.get().refreshIfStale(this, 60_000L);
+        DvrStore.get().refreshIfStale(this, 60_000L);
         Weather.get().refreshIfStale(this, weatherLoaded);
         Weather.get().refreshAlertsIfStale(this, alertsChanged);
         content.post(this::maybeShowAlert); // an alert that arrived while another screen was open

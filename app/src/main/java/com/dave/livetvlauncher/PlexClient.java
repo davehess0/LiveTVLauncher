@@ -57,6 +57,8 @@ public final class PlexClient {
         public final List<Item> recentMovies = new ArrayList<>();
         /** Plex Discover rows, filled in after the server's own rows. */
         public volatile List<Row> discover = java.util.Collections.emptyList();
+        /** Live TV Home DVR recordings (empty unless a DVR is linked). */
+        public final List<Item> dvrRecordings = new ArrayList<>();
         public String machineId = "";
         public String serverName = "";
     }

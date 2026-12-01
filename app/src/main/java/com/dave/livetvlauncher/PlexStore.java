@@ -113,6 +113,7 @@ public final class PlexStore {
 
     /** fromStart: play from the beginning instead of resuming where it was left off. */
     public static void open(Activity a, PlexClient.Item it, boolean fromStart) {
+        if ("dvr".equals(it.source)) { DvrStore.open(a, it, fromStart); return; }
         if (!"plex".equals(it.source)) { MediaStore.open(a, it, fromStart); return; } // Jellyfin / Emby
         Prefs p = new Prefs(a);
         if (Prefs.PLEX_BUILTIN.equals(p.plexPlayer()) && it.partKey != null) {

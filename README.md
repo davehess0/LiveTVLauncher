@@ -216,6 +216,15 @@ You can change this in Settings → **Play channels with**:
 
 **Plex Live TV:** open Plex from the Streaming row. Plex doesn't allow other apps to open its Live TV screen or tune a channel directly, so you choose Live TV inside Plex. If your Plex DVR uses this same HDHomeRun, those channels are already in this launcher's guide.
 
+## Recording (Live TV Home DVR, optional)
+
+[Live TV Home DVR](https://github.com/davehess0/LiveTVHomeDVR) is a separate recording server that runs in Docker on a NAS. Without one, nothing here changes. With one linked:
+
+- **Link it:** ⚙ Settings → Sources → **DVR server** → *Find the DVR on the network*, or enter its address. If the server has an API key, enter it there too.
+- **Live TV goes through the DVR.** The TVs and the recordings share the tuners, and a recording takes a tuner back from a TV if it has to. If the DVR doesn't answer, the launcher uses the HDHomeRun directly, as before.
+- **Record from the Full Guide:** hold OK on a show for *Record this episode*, *Record new episodes* or *Record every episode I don't have*. Shows set to record have a ● in the guide. Hold OK again to cancel one (or stop one that's recording).
+- **Recordings row** on all three home screens. OK on a partly watched one offers *Resume* or *Start from the beginning*. Where you stopped is saved on the DVR, so another TV picks up from there.
+
 ## Build the APK
 
 Pick one:

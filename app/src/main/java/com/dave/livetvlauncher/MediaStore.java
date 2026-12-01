@@ -77,14 +77,16 @@ public final class MediaStore {
         synchronized (this) {
             for (String k : KINDS) if (libs.get(k) != null) all.add(libs.get(k));
         }
-        if (all.isEmpty()) return null;
-        if (all.size() == 1) return all.get(0);
+        List<PlexClient.Item> dvr = DvrStore.get().rowItems(); // empty unless a DVR is linked
+        if (all.isEmpty() && dvr.isEmpty()) return null;
+        if (all.size() == 1 && dvr.isEmpty()) return all.get(0);
         PlexClient.Library out = new PlexClient.Library();
         if (plex != null) { out.machineId = plex.machineId; out.serverName = plex.serverName; out.discover = plex.discover; }
         for (PlexClient.Library l : all) {
             out.continueWatching.addAll(l.continueWatching);
             out.recentMovies.addAll(l.recentMovies);
         }
+        out.dvrRecordings.addAll(dvr);
         return out;
     }
 
@@ -98,6 +100,6 @@ public final class MediaStore {
     }
 
     public static String sourceName(String kind) {
-        return JellyfinClient.EMBY.equals(kind) ? "Emby" : JellyfinClient.JELLYFIN.equals(kind) ? "Jellyfin" : "Plex";
+        return "dvr".equals(kind) ? "DVR" : JellyfinClient.EMBY.equals(kind) ? "Emby" : JellyfinClient.JELLYFIN.equals(kind) ? "Jellyfin" : "Plex";
     }
 }
