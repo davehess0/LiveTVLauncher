@@ -341,6 +341,7 @@ final class Updater {
             }
             Intent done = new Intent(app, UpdateReceiver.class);
             int f = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            new Prefs(app).setUpdateStartedAt(System.currentTimeMillis()); // UpdatedReceiver reopens the app after
             s.commit(PendingIntent.getBroadcast(app, id, done, f).getIntentSender());
         } catch (Exception e) {
             try { pi.abandonSession(id); } catch (Exception ignored) { }

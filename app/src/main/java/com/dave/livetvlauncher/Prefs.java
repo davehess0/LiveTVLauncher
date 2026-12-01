@@ -258,6 +258,10 @@ public final class Prefs {
     public void setPlexToken(String v) { sp.edit().putString("plexToken", v == null ? "" : v.trim()).apply(); }
     /** The plex.tv sign-in itself (not the server's token): lets the app find the server again if it moves. */
     /** Live TV Home DVR server ("" = none: everything DVR-related stays off). */
+    /** When this app last sent itself to the installer (0: not since), so the new version reopens. */
+    public long updateStartedAt() { return sp.getLong("updateStartedAt", 0); }
+    public void setUpdateStartedAt(long t) { sp.edit().putLong("updateStartedAt", t).commit(); }
+
     public String dvrUrl() { return sp.getString("dvrUrl", ""); }
     public void setDvrUrl(String v) { sp.edit().putString("dvrUrl", v == null ? "" : v.trim()).apply(); }
     /** Its API key, if it was set up with one (DVR_API_KEY). */
