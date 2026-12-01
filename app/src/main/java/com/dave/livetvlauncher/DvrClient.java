@@ -55,6 +55,9 @@ public final class DvrClient {
             Channel ch = new Channel();
             ch.dvr = true;
             ch.dvrId = c.getString("id");
+            // The DVR's IPTV channels count as IPTV here too: always shown (also with "Favorites only",
+            // which is about HDHomeRun favorites), starrable, listed after the antenna channels.
+            ch.iptv = ch.dvrId.startsWith("m3u-");
             ch.number = c.optString("number");
             ch.name = c.optString("name");
             ch.hd = c.optBoolean("hd");

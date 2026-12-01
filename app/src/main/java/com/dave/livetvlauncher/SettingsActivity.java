@@ -287,9 +287,9 @@ public final class SettingsActivity extends Activity {
 
         int hdhrN = 0, tunarrN = 0, iptvCount = 0, dvrN = 0;
         for (Channel c : ChannelStore.get().all()) {
-            if (c.iptv) iptvCount++;
+            if (c.dvr) dvrN++; // the DVR's own IPTV channels count as the DVR's
+            else if (c.iptv) iptvCount++;
             else if (c.tunarr) tunarrN++;
-            else if (c.dvr) dvrN++;
             else hdhrN++;
         }
         final int dvrCount = dvrN;
