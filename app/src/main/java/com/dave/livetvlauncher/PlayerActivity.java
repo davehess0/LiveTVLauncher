@@ -56,9 +56,9 @@ public final class PlayerActivity extends Activity {
             if (ch == start) startIdx = i;
             nums[i] = ch.number; names[i] = ch.displayName(); urls[i] = ch.streamUrl; i++;
         }
-        return new Intent(c, PlayerActivity.class)
+        return withLaunchFlags(c, new Intent(c, PlayerActivity.class)
                 .putExtra(X_NUMS, nums).putExtra(X_NAMES, names).putExtra(X_URLS, urls)
-                .putExtra(X_START, startIdx);
+                .putExtra(X_START, startIdx));
     }
 
     private static final String X_PLEX = "plex";
@@ -67,7 +67,7 @@ public final class PlayerActivity extends Activity {
     public static Intent plexIntent(Context c, PlexClient.Item it, String base, String token) {
         String url = PlexClient.strip(base) + it.partKey
                 + (it.partKey.contains("?") ? "&" : "?") + "X-Plex-Token=" + Uri.encode(token);
-        return new Intent(c, PlayerActivity.class)
+        return withLaunchFlags(c, new Intent(c, PlayerActivity.class))
                 .putExtra(X_PLEX, true)
                 .putExtra(X_NUMS, new String[]{it.title})
                 .putExtra(X_NAMES, new String[]{it.subtitle})
@@ -81,7 +81,7 @@ public final class PlayerActivity extends Activity {
 
     /** Direct-play a Jellyfin / Emby item (same player mode as Plex; progress goes back to that server). */
     public static Intent mediaIntent(Context c, PlexClient.Item it, String base, String token, String userId) {
-        return new Intent(c, PlayerActivity.class)
+        return withLaunchFlags(c, new Intent(c, PlayerActivity.class))
                 .putExtra(X_PLEX, true)
                 .putExtra(X_NUMS, new String[]{it.title})
                 .putExtra(X_NAMES, new String[]{it.subtitle})
@@ -129,7 +129,7 @@ public final class PlayerActivity extends Activity {
     private final Runnable breakCheck = new Runnable() {
         @Override public void run() {
             int b = currentBreak();
-            if (b != dismissedBreak && b >= 0) {
+            if (b != dismissedBreak && b >= 0 && !cornerMode) {
                 if (skipHint == null) {
                     skipHint = Ui.text(PlayerActivity.this, 18, Ui.TEXT, true);
                     skipHint.setBackground(Ui.rounded(0xCC1C1F27, Ui.dp(PlayerActivity.this, 24), 0x55FFFFFF, Ui.dp(PlayerActivity.this, 1)));
@@ -186,7 +186,7 @@ public final class PlayerActivity extends Activity {
     };
 
     private void showAlertBanner() {
-        if (alertBanner == null || isFinishing()) return;
+        if (alertBanner == null || isFinishing() || cornerMode) return;
         for (Weather.Alert a : Weather.get().undismissed(prefs)) {
             if (!alertsShownInPlayer.add(a.id)) continue; // once per alert
             AppLog.i("Weather", "Alert banner in player: " + a.event);
@@ -223,6 +223,7 @@ public final class PlayerActivity extends Activity {
                 error.setVisibility(View.GONE);
                 retries = 0;
                 if (multi()) { applyAudio(); applyMulti(); } // VLC's own screen: place it and set its sound
+                else if (cornerMode) applyAudio(); // in the corner: stays muted unless sound was turned on
                 if (tuneStartedAt > 0) {
                     AppLog.i("Player", (plexMode ? serverName() + " item" : "Channel " + nums[index]) + " playing in VLC after "
                             + (System.currentTimeMillis() - tuneStartedAt) + " ms");
@@ -418,6 +419,7 @@ public final class PlayerActivity extends Activity {
         if (!plexMode) buildChannelGuide(root);
         if (!plexMode) buildFullGuide(root);
         setContentView(root);
+        listenForCornerSound();
     }
 
     // ---- Touch controls (phones / tablets). A TV remote never triggers these. ----
@@ -925,6 +927,7 @@ public final class PlayerActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        stopped = false;
         if (nums == null) return;
         player = new ExoPlayer.Builder(this, renderers())
                 .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, extractors()))
@@ -1105,6 +1108,7 @@ public final class PlayerActivity extends Activity {
 
     private void showPlexBanner() {
         if (player == null && vlc == null) return;
+        if (cornerMode) return; // too small for it
         long pos = posMs();
         long dur = durMs();
         bannerMeta.setText((names[0].isEmpty() ? "" : names[0] + "  ·  ") + fmt(pos) + " / " + fmt(dur)
@@ -1524,6 +1528,17 @@ public final class PlayerActivity extends Activity {
         releasePlayback();
         stopWaitingForDisplay();
         super.onStop();
+        stopped = true;
+        // Its own task (the corner setting is on): left with Home, or its corner window was closed
+        // (Android stops it while it's still in the corner, or just after). Nothing to come back to,
+        // so it goes, as it did when the home screen cleared it away.
+        if ((leftHome || cornerClosed || cornerMode) && !isFinishing() && !isChangingConfigurations()) closeTask();
+    }
+
+    private void closeTask() {
+        AppLog.i("Player", leftHome ? "Left with Home · stopped" : "Corner window closed · stopped");
+        exiting = true;
+        finishAndRemoveTask();
     }
 
     private void releasePlayback() {
@@ -2078,6 +2093,10 @@ public final class PlayerActivity extends Activity {
                 labels.add("Watch side by side");
                 acts.add(() -> startSecond(pos));
             }
+            if (pos == index && canCorner()) {
+                labels.add("Keep watching in a corner");
+                acts.add(() -> { hideChannelGuide(); enterCorner(); });
+            }
         } else {
             labels.add("Watch on the 🔊 screen");
             acts.add(() -> { hideChannelGuide(); tuneActiveTo(pos); });
@@ -2231,7 +2250,8 @@ public final class PlayerActivity extends Activity {
 
     /** Only the screen with the sound plays audio. */
     private void applyAudio() {
-        boolean mainSound = !multi() || !secondActive;
+        // In the corner the sound is off until it's turned on (home screen control, or Hold Home).
+        boolean mainSound = (!multi() || !secondActive) && !(cornerMode && !cornerSound);
         if (player != null) player.setVolume(mainSound ? 1f : 0f);
         if (vlc != null) vlc.setMuted(!mainSound);
         if (second != null) second.setVolume(secondActive ? 1f : 0f);
@@ -2366,12 +2386,230 @@ public final class PlayerActivity extends Activity {
         applyMulti();
     }
 
+    // ---- Keep watching in a corner (Android's own picture in picture) ----
+    // With the setting on (Settings › Playback), the player opens in its own task, and Home shrinks it
+    // to a small window in the corner of the screen instead of stopping it. It plays on, muted, over
+    // the home screen and other apps. Android's corner window can't be selected with the D-pad, so its
+    // sound is turned on and off with a control on the home screen (or Hold Home › its sound button),
+    // and holding OK on that control brings it back full screen. Closing the window stops it and lets
+    // go of the tuner. With the setting off, nothing here happens.
+
+    /** The player now in the corner (null: none). */
+    private static PlayerActivity corner;
+    /** The home screen's: run when a player goes to the corner, comes back, closes, or its sound changes. */
+    static Runnable cornerListener;
+    private static final String ACTION_CORNER_SOUND = "com.dave.livetvlauncher.CORNER_SOUND";
+    /** In the corner (set just before asking Android, so the sound is already off when it shrinks). */
+    private boolean cornerMode;
+    private boolean cornerSound, leftHome, cornerClosed, stopped;
+    /** The TV's frame-rate mode the video had asked for, given up while in the corner. */
+    private int cornerSavedMode;
+    private android.content.BroadcastReceiver cornerReceiver;
+    private android.media.AudioFocusRequest cornerFocus;
+
+    static boolean inCorner() { return corner != null; }
+    static boolean cornerHasSound() { return corner != null && corner.cornerSound; }
+
+    /** What's playing in the corner: "5.1  KCTV", or the video's title. */
+    static String cornerName() {
+        PlayerActivity p = corner;
+        if (p == null) return "";
+        return p.plexMode ? p.nums[0] : p.nums[p.index] + "  " + p.names[p.index];
+    }
+
+    static void toggleCornerSound() { if (corner != null) corner.setCornerSound(!corner.cornerSound); }
+
+    /** Bring the corner player back full screen. */
+    static void expandCorner(Context c) {
+        if (corner == null) return;
+        AppLog.i("Player", "Corner: back to full screen");
+        c.startActivity(new Intent(c, PlayerActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    /**
+     * Flags for opening the player. With the corner setting on: its own task (so Home can shrink it),
+     * and a player already open (in the corner) takes the new channel or video instead of a second one.
+     */
+    static Intent withLaunchFlags(Context c, Intent i) {
+        if (new Prefs(c).cornerOnHome() && !(c instanceof PlayerActivity))
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return i;
+    }
+
+    private boolean canCorner() {
+        return prefs.cornerOnHome() && isTaskRoot() && !isFinishing() && !exiting
+                && (player != null || vlc != null) && wantPlay() && error.getVisibility() != View.VISIBLE
+                && getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (canCorner()) enterCorner();
+        else if (prefs.cornerOnHome() && isTaskRoot() && !isFinishing()) leftHome = true;
+    }
+
+    private void enterCorner() {
+        if (multi()) closeOther(); // two channels: the one with the sound goes to the corner
+        cornerMode = true;
+        cornerSound = false;
+        applyAudio();
+        boolean ok;
+        try {
+            ok = enterPictureInPictureMode(cornerParams());
+        } catch (RuntimeException e) {
+            AppLog.e("Player", "Couldn't go to the corner", e);
+            ok = false;
+        }
+        if (!ok) {
+            cornerMode = false;
+            applyAudio();
+            if (prefs.cornerOnHome() && isTaskRoot()) leftHome = true;
+        }
+    }
+
+    /** The corner window: the video's shape, and its sound button (Hold Home on Android TV). */
+    private android.app.PictureInPictureParams cornerParams() {
+        float r = 16f / 9f;
+        if (vlc == null && player != null) {
+            androidx.media3.common.VideoSize v = player.getVideoSize();
+            if (v.width > 0 && v.height > 0) r = v.width * v.pixelWidthHeightRatio / v.height;
+        }
+        r = Math.max(1 / 2.3f, Math.min(2.3f, r)); // Android's limits are 1:2.39 to 2.39:1
+        android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(this, 1, new Intent(ACTION_CORNER_SOUND).setPackage(getPackageName()),
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.RemoteAction sound = new android.app.RemoteAction(
+                android.graphics.drawable.Icon.createWithResource(this, cornerSound
+                        ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_lock_silent_mode_off),
+                cornerSound ? "Sound off" : "Sound on", cornerSound ? "Turn the sound off" : "Turn the sound on", pi);
+        return new android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(new android.util.Rational(Math.round(r * 1000), 1000))
+                .setActions(java.util.Collections.singletonList(sound))
+                .build();
+    }
+
+    private void listenForCornerSound() {
+        cornerReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { if (cornerMode) setCornerSound(!cornerSound); }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(ACTION_CORNER_SOUND);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(cornerReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(cornerReceiver, f);
+    }
+
+    /** Sound on or off in the corner. On takes the sound from other apps; when another app takes it back, it goes off. */
+    private void setCornerSound(boolean on) {
+        if (!cornerMode || on == cornerSound) return;
+        cornerSound = on;
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (on) {
+            cornerFocus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setOnAudioFocusChangeListener(change -> {
+                        if (change == android.media.AudioManager.AUDIOFOCUS_LOSS
+                                || change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) setCornerSound(false);
+                    }, handler)
+                    .build();
+            am.requestAudioFocus(cornerFocus);
+        } else {
+            dropCornerFocus();
+        }
+        applyAudio();
+        try { setPictureInPictureParams(cornerParams()); } catch (RuntimeException ignored) { }
+        AppLog.i("Player", "Corner: sound " + (on ? "on" : "off") + " · " + cornerName());
+        if (cornerListener != null) cornerListener.run();
+    }
+
+    private void dropCornerFocus() {
+        if (cornerFocus == null) return;
+        getSystemService(android.media.AudioManager.class).abandonAudioFocusRequest(cornerFocus);
+        cornerFocus = null;
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean in, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(in, c);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        if (in) {
+            cornerMode = true;
+            cornerClosed = false;
+            corner = this;
+            // Nothing over the picture while it's small.
+            hideChannelGuide();
+            hideFullGuide();
+            handler.removeCallbacks(hideBanner);
+            handler.removeCallbacks(bannerTick);
+            banner.animate().cancel();
+            banner.setAlpha(0f);
+            if (controls != null) { handler.removeCallbacks(hideControls); controls.setVisibility(View.GONE); }
+            typed.setLength(0);
+            entry.setVisibility(View.GONE);
+            alertBanner.setVisibility(View.GONE);
+            if (skipHint != null) skipHint.setVisibility(View.GONE);
+            // A movie's frame rate shouldn't hold the TV at 24 Hz while the home screen is up.
+            if (lp.preferredDisplayModeId != 0) {
+                cornerSavedMode = lp.preferredDisplayModeId;
+                lp.preferredDisplayModeId = 0;
+                getWindow().setAttributes(lp);
+            }
+            AppLog.i("Player", "Corner: " + cornerName() + " keeps playing, muted");
+        } else {
+            boolean wasMuted = cornerMode && !cornerSound;
+            cornerMode = false;
+            if (corner == this) corner = null;
+            cornerSound = false;
+            dropCornerFocus();
+            if (wasMuted) applyAudio(); // its sound back
+            cornerClosed = true; // cleared by onResume when it came back full screen instead
+            if (cornerSavedMode != 0) {
+                lp.preferredDisplayModeId = cornerSavedMode;
+                cornerSavedMode = 0;
+                getWindow().setAttributes(lp);
+            }
+            if (stopped && !isFinishing()) closeTask(); // closed: Android stopped it first
+        }
+        if (cornerListener != null) cornerListener.run();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (cornerClosed) {
+            cornerClosed = false;
+            AppLog.i("Player", "Corner: back to full screen · " + (plexMode ? nums[0] : nums[index]));
+            if (plexMode) showPlexBanner(); else showBanner();
+        }
+        leftHome = false;
+    }
+
+    /** Opened again while open (it's in its own task): a new channel or video starts over with it. */
+    @Override protected void onNewIntent(Intent in) {
+        super.onNewIntent(in);
+        if (in.getStringArrayExtra(X_NUMS) == null) return; // just back to full screen
+        String[] n = in.getStringArrayExtra(X_NUMS);
+        AppLog.i("Player", "Opened again with " + n[Math.min(n.length - 1, Math.max(0, in.getIntExtra(X_START, 0)))]
+                + (cornerMode ? " (was in the corner)" : ""));
+        setIntent(in);
+        recreate();
+    }
+
+    @Override protected void onDestroy() {
+        if (cornerReceiver != null) { unregisterReceiver(cornerReceiver); cornerReceiver = null; }
+        dropCornerFocus();
+        if (corner == this) {
+            corner = null;
+            if (cornerListener != null) cornerListener.run();
+        }
+        super.onDestroy();
+    }
+
     @Override public void onBackPressed() {
         if (!plexMode && multi()) { closeOther(); return; }
+        // In its own task (the corner setting is on), newer Android would only move it behind the
+        // home screen (and into the corner): Back stops it, as always.
+        if (isTaskRoot()) { finish(); return; }
         super.onBackPressed();
     }
 
     private void showBanner() {
+        if (cornerMode) return; // too small for it
         if (multi()) { updateTags(); applyMulti(); applyAudio(); return; } // each screen has its own label
         boolean paused = (player != null || vlc != null) && !wantPlay();
         long behind = behindLiveMs();

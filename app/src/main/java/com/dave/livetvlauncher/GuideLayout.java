@@ -47,6 +47,7 @@ public final class GuideLayout extends HomeLayout {
     private void schedulePreview(Channel ch) {
         stopPreview();
         if (ch == null || !prefs.livePreview() || !visible || ch.streamUrl.isEmpty()) return;
+        if (PlayerActivity.inCorner()) return; // the corner window has the tuner (and the picture)
         if (ch == failedCh && System.currentTimeMillis() - failedAt < RETRY_FAILED_MS) return;
         previewCh = ch;
         previewBox.postDelayed(startPreview, PREVIEW_DELAY_MS);

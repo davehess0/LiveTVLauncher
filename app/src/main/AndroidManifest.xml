@@ -87,7 +87,11 @@
             android:name=".PlayerActivity"
             android:exported="false"
             android:screenOrientation="landscape"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout" />
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:taskAffinity=".player"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout" />
 
         <activity
             android:name=".CamerasActivity"

@@ -246,6 +246,14 @@ public final class SettingsActivity extends Activity {
             prefs.setStartOnLastChannel(!prefs.startOnLastChannel());
             render();
         });
+        if (getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            row("Home while watching", prefs.cornerOnHome()
+                    ? "Keep watching in a corner" : "Stop watching", v -> {
+                prefs.setCornerOnHome(!prefs.cornerOnHome());
+                AppLog.i("Settings", "Home while watching: " + (prefs.cornerOnHome() ? "keep watching in a corner" : "stop watching"));
+                render();
+            });
+        }
         row("Subtitles / captions", prefs.subtitles() ? "On (hold OK while watching to turn on / off)" : "Off", v -> {
             prefs.setSubtitles(!prefs.subtitles());
             render();
