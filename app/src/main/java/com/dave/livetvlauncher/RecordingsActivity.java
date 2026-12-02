@@ -404,9 +404,32 @@ public final class RecordingsActivity extends Activity {
             if (!ep.isEmpty()) sub.add(ep);
             sub.add(r.channelNumber + " " + r.channelName);
             if (!r.ruleId.isEmpty()) sub.add("series");
-            row("rec:" + r.id, r.title, join(sub), when(r), v -> menu(v,
-                    new String[]{"Cancel this recording"},
-                    new Runnable[]{() -> act("Recording cancelled", d -> d.cancel(r.id))}));
+            boolean conflict = !r.conflictWith.isEmpty();
+            String later = r.altStart > 0 ? new SimpleDateFormat("EEE", Locale.getDefault()).format(new Date(r.altStart * 1000L))
+                    + " " + Ui.time(r.altStart, h24) + " on " + r.altChannelNumber : "";
+            List<String> labels = new ArrayList<>();
+            List<Runnable> acts = new ArrayList<>();
+            if (!later.isEmpty()) {
+                labels.add("Record " + later + " instead");
+                acts.add(() -> act(r.title + ": recording " + later + " instead", d -> d.recordAlternative(r.id)));
+            }
+            labels.add("Cancel this recording");
+            acts.add(() -> act("Recording cancelled", d -> d.cancel(r.id)));
+            row("rec:" + r.id, (conflict ? "⚠  " : "") + r.title, join(sub), when(r),
+                    v -> menu(v, labels.toArray(new String[0]), acts.toArray(new Runnable[0])));
+            if (conflict) {
+                // Under the details, in red: why it won't record, and what to do about it.
+                TextView w = Ui.text(this, 14, Ui.LIVE_RED, true);
+                w.setSingleLine(false);
+                w.setText("Won't record: " + (r.conflictTuners == 1 ? "the tuner is" : r.conflictTuners == 2 ? "both tuners are"
+                        : "all " + r.conflictTuners + " tuners are") + " busy with " + r.conflictWith
+                        + (r.alsoStart > 0 ? ". It's already set to record " + new SimpleDateFormat("EEE", Locale.getDefault())
+                                .format(new Date(r.alsoStart * 1000L)) + " " + Ui.time(r.alsoStart, h24) + " on "
+                                + r.alsoChannelNumber + ", so this one can be cancelled."
+                        : later.isEmpty() ? ". No later airing found." : ". OK to record " + later + " instead."));
+                w.setPadding(0, dp(4), 0, 0);
+                ((LinearLayout) ((LinearLayout) list.getChildAt(list.getChildCount() - 1)).getChildAt(0)).addView(w);
+            }
         }
     }
 

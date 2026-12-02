@@ -414,6 +414,12 @@ public final class PlayerActivity extends Activity {
         alp.setMargins(Ui.dp(this, 120), Ui.dp(this, 24), Ui.dp(this, 120), 0);
         root.addView(alertBanner, alp);
 
+        // Where the hold-OK menu opens (top left).
+        menuAnchor = new View(this);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START);
+        mlp.setMargins(Ui.dp(this, 48), Ui.dp(this, 40), 0, 0);
+        root.addView(menuAnchor, mlp);
+
         buildTouchControls(root);
         if (!plexMode) buildChannelGuide(root);
         if (!plexMode) buildFullGuide(root);
@@ -925,6 +931,7 @@ public final class PlayerActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        SleepTimer.stopPlayer = sleepStop;
         if (nums == null) return;
         player = new ExoPlayer.Builder(this, renderers())
                 .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, extractors()))
@@ -1199,8 +1206,10 @@ public final class PlayerActivity extends Activity {
                 showPlexBanner();
                 return true;
             case KeyEvent.KEYCODE_CAPTIONS:
-            case KeyEvent.KEYCODE_MENU:
                 toggleSubtitles();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                playerMenu();
                 return true;
             default:
                 return false;
@@ -1515,6 +1524,7 @@ public final class PlayerActivity extends Activity {
 
     /** Release the player (and the tuner) whenever we're not on screen. */
     @Override protected void onStop() {
+        if (SleepTimer.stopPlayer == sleepStop) SleepTimer.stopPlayer = null;
         handler.removeCallbacksAndMessages(null);
         if (fullGuideShowing()) { fullGuide.stop(); fullGuide.setVisibility(View.GONE); }
         if (plexMode) {
@@ -2366,6 +2376,61 @@ public final class PlayerActivity extends Activity {
         applyMulti();
     }
 
+    // ---- Hold OK: Subtitles and the sleep timer ----
+
+    private View menuAnchor;
+    /** The sleep timer ran out: stop, as Back would. */
+    private final Runnable sleepStop = () -> {
+        AppLog.i("Sleep", "Stopping " + (plexMode ? nums[0] : "channel " + nums[index]));
+        finish();
+    };
+
+    private void playerMenu() {
+        AppMenu.show(this, menuAnchor,
+                new String[]{"Subtitles: " + (subsOn ? "On" : "Off"), "Sleep timer: " + SleepTimer.status()},
+                new Runnable[]{this::toggleSubtitles, this::sleepMenu});
+    }
+
+    private void sleepMenu() {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        if (SleepTimer.on()) {
+            labels.add("Turn off (" + SleepTimer.status() + ")");
+            acts.add(() -> {
+                SleepTimer.cancel();
+                android.widget.Toast.makeText(this, "Sleep timer off", android.widget.Toast.LENGTH_SHORT).show();
+            });
+        }
+        for (int min : new int[]{30, 60, 90, 120}) {
+            String label = min < 60 ? "In " + min + " minutes" : min == 60 ? "In 1 hour" : min == 90 ? "In 90 minutes" : "In 2 hours";
+            labels.add(label);
+            acts.add(() -> SleepTimer.set(this, min * 60_000L, label.toLowerCase(java.util.Locale.ROOT)));
+        }
+        String[] show = new String[1];
+        long left = showLeftMs(show);
+        if (left > 60_000) {
+            String at = Ui.time((System.currentTimeMillis() + left) / 1000L, prefs.clock24h());
+            labels.add("At the end of " + show[0] + " (" + at + ")");
+            acts.add(() -> SleepTimer.set(this, left, "at the end of " + show[0] + " (" + at + ")"));
+        }
+        AppMenu.show(this, menuAnchor, labels.toArray(new String[0]), acts.toArray(new Runnable[0]));
+    }
+
+    /** How long until what's playing ends (0: not known), and its name in name[0]. */
+    private long showLeftMs(String[] name) {
+        if (plexMode) {
+            name[0] = nums[0];
+            long d = durMs(), p = posMs();
+            return d > 0 && p >= 0 ? d - p : 0;
+        }
+        Channel ch = ChannelStore.get().byNumber(nums[index]);
+        long shown = streamTimeMs(); // what's on screen, which may be behind live
+        Channel.Airing a = ch != null ? ch.now(shown / 1000L) : null;
+        if (a == null) return 0;
+        name[0] = a.title;
+        return a.end * 1000L - shown;
+    }
+
     @Override public void onBackPressed() {
         if (!plexMode && multi()) { closeOther(); return; }
         super.onBackPressed();
@@ -2518,8 +2583,10 @@ public final class PlayerActivity extends Activity {
                 else showBanner();
                 return true;
             case KeyEvent.KEYCODE_CAPTIONS:
-            case KeyEvent.KEYCODE_MENU:
                 toggleSubtitles();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                playerMenu();
                 return true;
             case KeyEvent.KEYCODE_GUIDE:
                 showFullGuide(nums[index]); // what's on later, over the video
@@ -2532,7 +2599,7 @@ public final class PlayerActivity extends Activity {
     @Override public boolean onKeyLongPress(int keyCode, KeyEvent event) {
         if (isOk(keyCode) && okTracking) {
             okHeld = true;
-            toggleSubtitles();
+            playerMenu();
             return true;
         }
         if (!plexMode && !multi() && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {

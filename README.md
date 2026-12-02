@@ -176,9 +176,11 @@ Pick a channel and it plays right away in the built-in player, straight from the
 | ⏪ / ⏩ | Back 30 s / forward 30 s. Skipping past the live point takes you back to live. |
 | Hold Left | Back to the channel you were just on |
 | Info | Show or hide the info banner |
-| Hold OK | Subtitles / closed captions on or off |
+| Hold OK | Menu: subtitles / closed captions on or off, and the sleep timer. A remote's CC button switches subtitles directly. |
 | 0–9 | Type a channel number (type `51` for 5.1) |
 | Back | Return home. This releases the tuner and clears the pause buffer. |
+
+**Sleep timer:** while watching, hold OK and choose **Sleep timer**: in 30 minutes, 1 hour, 90 minutes, 2 hours, or at the end of the show you're watching. A minute before, a message says so. When it runs out, the video stops and, if the Home button service is on (see *Home button*), the Shield goes to sleep, which turns the TV off too if the Shield is set to. Without the service, the video stops and the Shield sleeps on its own schedule. The timer keeps counting if you change channels or go to the home screen; hold OK › Sleep timer again to turn it off.
 
 **On a tablet or phone (touch):**
 - **Tap** the video to show or hide the controls: ← back, −30 / −10 / pause / +10 / +30, ☰ Channels, CH ▲▼, and **● LIVE** when you're behind live. The controls fade after 4 seconds unless paused.
@@ -224,6 +226,7 @@ You can change this in Settings → **Play channels with**:
 
 - **Link it:** ⚙ Settings → Sources → **DVR server** → *Find the DVR on the network*, or enter its address. If the server has an API key, enter it there too.
 - **Live TV goes through the DVR.** The TVs and the recordings share the tuners, and a recording takes a tuner back from a TV if it has to. If the DVR doesn't answer, the launcher uses the HDHomeRun directly, as before.
+- **Conflicts:** when more recordings overlap than the tuners can handle, the Recordings screen's **Scheduled** tab (the *All recordings* tile, or ⚙ Settings → DVR server → Recordings) marks the one that can't record with ⚠ and says what's using the tuners. Press OK on it and choose **Record … instead** to record a later airing of the same episode, when there is one.
 - **Record from the Full Guide:** hold OK on a show for *Record this episode*, *Record new episodes* or *Record every episode I don't have*. Shows set to record have a ● in the guide. Hold OK again to cancel one (or stop one that's recording).
 - **Skip commercials:** when the DVR has found the breaks in a recording, *Commercial · OK to skip* shows during each one, and OK jumps past it.
 - **Recordings row** on all three home screens. OK on a partly watched one offers *Resume* or *Start from the beginning*. Where you stopped is saved on the DVR, so another TV picks up from there.

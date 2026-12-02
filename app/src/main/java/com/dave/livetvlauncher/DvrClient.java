@@ -99,6 +99,15 @@ public final class DvrClient {
         public boolean watched;
         /** Commercial breaks the DVR found: start, end, start, end… (seconds into the file). */
         public double[] commercials;
+        /**
+         * Scheduled, but won't get a tuner: the recordings holding them ("" = no conflict), how many
+         * the source has, and a later airing of the same episode that would fit (altStart 0 = none).
+         */
+        public String conflictWith = "", altChannelNumber = "", alsoChannelNumber = "";
+        public int conflictTuners;
+        public long altStart;
+        /** The same episode is already set to record at this other time (0 = not). */
+        public long alsoStart;
 
         /** The length of the file: the show plus the padding recorded before and after it. */
         public long lengthSec() { return (end + padAfter) - (start - padBefore); }
@@ -137,6 +146,27 @@ public final class DvrClient {
                     r.commercials[2 * k + 1] = cs.getJSONArray(k).getDouble(1);
                 }
             }
+            JSONObject c = o.optJSONObject("conflict");
+            if (c != null) {
+                JSONArray with = c.optJSONArray("with");
+                StringBuilder b = new StringBuilder();
+                for (int k = 0; with != null && k < with.length(); k++) {
+                    if (b.length() > 0) b.append(", ");
+                    b.append(with.optString(k));
+                }
+                r.conflictWith = b.length() > 0 ? b.toString() : "other recordings";
+                r.conflictTuners = c.optInt("tuners");
+                JSONObject also = c.optJSONObject("also");
+                if (also != null) {
+                    r.alsoStart = also.optLong("start");
+                    r.alsoChannelNumber = also.optString("channelNumber");
+                }
+                JSONObject alt = c.optJSONObject("alternative");
+                if (alt != null) {
+                    r.altStart = alt.optLong("start");
+                    r.altChannelNumber = alt.optString("channelNumber");
+                }
+            }
             out.add(r);
         }
         return out;
@@ -156,6 +186,11 @@ public final class DvrClient {
         JSONObject o = new JSONObject(request("POST", "/api/rules", new JSONObject().put("channelId", channelId)
                 .put("start", start).put("mode", mode).put("anyChannel", anyChannel).toString()));
         return o.optInt("scheduled");
+    }
+
+    /** A scheduled recording that won't get a tuner: record the later airing the DVR suggests instead. */
+    public void recordAlternative(String recordingId) throws Exception {
+        request("POST", "/api/recordings/" + Uri.encode(recordingId) + "/alternative", "{}");
     }
 
     /** Cancel a scheduled recording (a series won't schedule that airing again) or stop one in progress. */

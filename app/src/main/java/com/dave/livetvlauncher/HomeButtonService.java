@@ -28,7 +28,25 @@ public final class HomeButtonService extends AccessibilityService {
 
     static void pause(long ms) { pausedUntil = System.currentTimeMillis() + ms; }
 
+    /** The service, while it's switched on (for the sleep timer). */
+    private static volatile HomeButtonService running;
+
+    /** Put the device to sleep, as its power button would (sleep timer). False if the service is off. */
+    static boolean sleep() {
+        HomeButtonService s = running;
+        if (s == null || android.os.Build.VERSION.SDK_INT < 28) return false;
+        boolean ok = s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        AppLog.i("Sleep", ok ? "Going to sleep" : "The Shield wouldn't go to sleep");
+        return ok;
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        running = null;
+        return super.onUnbind(intent);
+    }
+
     @Override protected void onServiceConnected() {
+        running = this;
         // Listen only to the other home screens installed here.
         List<String> pkgs = new ArrayList<>();
         for (HomeApps.Entry e : HomeApps.list(this)) if (!e.ours) pkgs.add(e.pkg);
