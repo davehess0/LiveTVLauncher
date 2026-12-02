@@ -158,17 +158,6 @@ Pick a channel and it plays right away in the built-in player, straight from the
 - **Back** closes the other screen; the one with the sound goes full screen.
 - Each antenna channel uses a tuner (an HDHomeRun with 2 tuners can show two at once). The second screen plays live, without pause / rewind.
 
-**Keep watching in a corner:** turn it on in ⚙ Settings → Playback → **Home while watching**. It's off by default; with it off, Home stops what you're watching, as before.
-- Press **Home** while something plays (a channel, a DVR recording, Plex, Jellyfin or Emby) and it shrinks into a small window in the corner of the screen. It keeps playing over the home screen and other apps, muted.
-- **Hold the remote's Home button** for Android's controls for the window: a sound button (on / off), full screen and close. Choosing the same channel or video again on the home screen also brings it back full screen.
-- When another app starts playing sound, the corner window goes quiet again.
-- Choosing another channel or video on the home screen plays it full screen, with the sound, while the corner one keeps playing muted. Choosing the one that's in the corner brings it back full screen. With a one-tuner HDHomeRun, two antenna channels can't play at once, so the new one takes over instead.
-- Android shows one corner window at a time: pressing Home on the full screen one moves it into the corner (from the same spot), and the one that was there stops.
-- Closing the window stops it and gives back the tuner. While something is in the corner, the Guide's live preview stays off so the corner keeps its tuner.
-- Android decides how big the corner window is; the app only sets its shape.
-- Two channels at once: only the one with 🔊 goes to the corner; the other closes. You can also hold OK on the playing channel in the channel list and choose **Keep watching in a corner**.
-- This is a different thing from the two channels at once above, which stays inside the player, full screen. The corner window is Android's own picture in picture, so it floats over other apps too.
-
 **Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV (Guide button while watching) has the same preview in its top right corner. It uses a second tuner, except for the channel you're watching, which shows its logo instead.
 
 **Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered.

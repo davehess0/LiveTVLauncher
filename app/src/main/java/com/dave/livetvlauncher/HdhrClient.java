@@ -33,7 +33,6 @@ public final class HdhrClient {
     public static final class Result {
         public final List<Channel> channels = new ArrayList<>();
         public String tunerSummary = "";
-        public int tuners;
         public boolean guideLoaded;
     }
 
@@ -140,7 +139,6 @@ public final class HdhrClient {
 
         result.channels.addAll(byNumber.values());
         Collections.sort(result.channels, Comparator.comparingDouble(Channel::sortKey));
-        result.tuners = tuners;
         result.tunerSummary = tuners + (tuners == 1 ? " tuner · " : " tuners · ")
                 + result.channels.size() + " channels"
                 + (result.guideLoaded ? "" : " · no guide data");

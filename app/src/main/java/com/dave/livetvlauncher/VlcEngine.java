@@ -104,13 +104,7 @@ final class VlcEngine {
     }
 
     /** Silence (for previews). */
-    private boolean muted;
-    /** Only when it changes: setting VLC's volume while its sound output is starting can trip it up. */
-    void setMuted(boolean m) {
-        if (m == muted) return;
-        muted = m;
-        mp.setVolume(m ? 0 : 100);
-    }
+    void setMuted(boolean muted) { mp.setVolume(muted ? 0 : 100); }
 
     boolean wantPlay() { return wantPlay; }
     void setWantPlay(boolean play) {

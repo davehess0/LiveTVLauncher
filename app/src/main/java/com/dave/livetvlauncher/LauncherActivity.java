@@ -170,7 +170,6 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         applyLook();
         content = new FrameLayout(this);
         container.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        PlayerActivity.cornerListener = cornerListener;
         setContentView(container);
         ChannelStore.get().addListener(this);
         PlexStore.get().addListener(plexListener);
@@ -184,7 +183,6 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
     }
 
     @Override protected void onDestroy() {
-        if (PlayerActivity.cornerListener == cornerListener) PlayerActivity.cornerListener = null;
         ChannelStore.get().removeListener(this);
         PlexStore.get().removeListener(plexListener);
         MediaStore.get().removeListener(plexListener);
@@ -286,7 +284,6 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
             content.post(l::showLastWatched);
         }
         if (current != null) current.onShown();
-        updateCorner();
         // Back on the home screen: channels a few minutes old are read again, so a favorite just added
         // in the HDHomeRun app (or a channel added on the DVR) shows up.
         ChannelStore.get().refreshIfStale(this, 3 * 60_000L);
@@ -485,22 +482,6 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         for (Reminders.Reminder r : Reminders.missed(this)) {
             startActivity(ReminderActivity.intent(this, r.key()));
         }
-    }
-
-    // ---- A player keeping on in the corner (Settings › Playback › Home while watching) ----
-    // While it's there it has the tuner, so the Guide's live preview stays off until it's gone.
-
-    private boolean cornerShowing;
-    private final Runnable cornerListener = this::updateCorner;
-
-    private void updateCorner() {
-        boolean on = PlayerActivity.inCorner();
-        if (on && !cornerShowing) {
-            if (current != null) current.onHidden();
-        } else if (!on && cornerShowing && resumed && current != null) {
-            current.onShown(); // the preview can have the tuner again
-        }
-        cornerShowing = on;
     }
 
     /** The remote's Guide button opens the Full Guide. */

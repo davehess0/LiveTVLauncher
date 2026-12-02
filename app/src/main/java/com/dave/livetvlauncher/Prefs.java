@@ -239,10 +239,6 @@ public final class Prefs {
     public void setDvElKind(String titleKey, String v) { sp.edit().putString("dvEl:" + titleKey, v).apply(); }
 
     public boolean subtitles() { return sp.getBoolean("subtitles", false); }
-
-    /** Home while watching: keep watching in a corner of the screen (Android picture in picture), not stop. */
-    public boolean cornerOnHome() { return sp.getBoolean("cornerOnHome", false); }
-    public void setCornerOnHome(boolean v) { sp.edit().putBoolean("cornerOnHome", v).apply(); }
     public void setSubtitles(boolean v) { sp.edit().putBoolean("subtitles", v).apply(); }
 
     /** The look: one of Ui.THEMES. */

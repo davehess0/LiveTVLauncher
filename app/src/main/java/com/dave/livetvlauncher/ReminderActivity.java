@@ -26,7 +26,7 @@ public final class ReminderActivity extends Activity {
 
     static Intent intent(Context c, String key) {
         return new Intent(c, ReminderActivity.class).putExtra(X_KEY, key)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
