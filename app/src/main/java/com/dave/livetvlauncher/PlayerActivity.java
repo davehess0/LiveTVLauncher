@@ -928,6 +928,7 @@ public final class PlayerActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         stopped = false;
+        if (keptPlaying) { keptPlaying = false; return; } // it never stopped playing
         if (corner != null && corner != this) corner.setCornerSound(false); // the full screen one has the sound
         if (nums == null) return;
         player = new ExoPlayer.Builder(this, renderers())
@@ -1528,7 +1529,21 @@ public final class PlayerActivity extends Activity {
     }
 
     /** Release the player (and the tuner) whenever we're not on screen. */
+    /** Stopped by Android while still showing in the corner: it played on (see onStop). */
+    private boolean keptPlaying;
+
     @Override protected void onStop() {
+        // In the corner, Android can stop the player while its window is still on screen (on the
+        // Shield, when an app like YouTube starts playing full screen). It keeps playing; it goes
+        // only when the window itself is closed (onPictureInPictureModeChanged).
+        if (cornerMode && isInPictureInPictureMode() && !isFinishing()
+                && getSystemService(android.os.PowerManager.class).isInteractive()) { // not when the TV sleeps
+            AppLog.i("Player", "Corner: Android stopped it while it's still showing · keeps playing");
+            keptPlaying = true;
+            stopped = true;
+            super.onStop();
+            return;
+        }
         handler.removeCallbacksAndMessages(null);
         if (fullGuideShowing()) { fullGuide.stop(); fullGuide.setVisibility(View.GONE); }
         if (plexMode) {
@@ -1542,11 +1557,12 @@ public final class PlayerActivity extends Activity {
         // Its own task (the corner setting is on): left with Home, or its corner window was closed
         // (Android stops it while it's still in the corner, or just after). Nothing to come back to,
         // so it goes, as it did when the home screen cleared it away.
-        if ((leftHome || cornerClosed || cornerMode) && !isFinishing() && !isChangingConfigurations()) closeTask();
+        if ((leftHome || cornerClosed) && !isFinishing() && !isChangingConfigurations()) closeTask();
     }
 
     private void closeTask() {
         AppLog.i("Player", leftHome ? "Left with Home · stopped" : "Corner window closed · stopped");
+        if (keptPlaying) { keptPlaying = false; releasePlayback(); }
         exiting = true;
         finishAndRemoveTask();
     }
@@ -2635,6 +2651,7 @@ public final class PlayerActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (keptPlaying) { keptPlaying = false; handler.removeCallbacksAndMessages(null); releasePlayback(); }
         if (cornerReceiver != null) { unregisterReceiver(cornerReceiver); cornerReceiver = null; }
         dropCornerFocus();
         if (corner == this) {
