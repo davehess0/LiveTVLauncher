@@ -89,19 +89,47 @@ public final class DvrStore {
         return ch.dvr ? upcoming.get(ch.dvrId + "@" + start) : null;
     }
 
-    /** Recorded shows for the home screen's Recordings row, newest first (and ones recording now). */
+    /** Recorded shows for the home screen's Recordings row (see build). */
     public List<PlexClient.Item> rowItems() { return rows; }
 
+    /** Tiles in the Recordings row at most (then All recordings, for everything). */
+    static final int ROW_MAX = 12;
+
+    /**
+     * The home screen's Recordings row, kept short: what's recording now, then one tile per show with
+     * something not watched yet, most recently recorded show first. A show's tile is its next episode
+     * to watch (the oldest one not watched), and says how many more are waiting. Watched recordings
+     * are left out; All recordings has everything.
+     */
     private static List<PlexClient.Item> build(Context c, List<DvrClient.Recording> all) {
         DvrClient dvr = client(c);
         List<PlexClient.Item> out = new ArrayList<>();
         List<DvrClient.Recording> list = new ArrayList<>(all);
-        Collections.reverse(list); // the server lists oldest first
+        Collections.reverse(list); // the server lists oldest first: newest first now
+        // Shows in the order of their newest recording, each with its unwatched episodes (newest first).
+        java.util.LinkedHashMap<String, List<DvrClient.Recording>> shows = new java.util.LinkedHashMap<>();
         for (DvrClient.Recording r : list) {
-            if (!"done".equals(r.status) && !"recording".equals(r.status)) continue;
             if (r.bytes <= 0) continue;
-            out.add(item(dvr, r));
-            if (out.size() >= 30) break;
+            if ("recording".equals(r.status)) {
+                if (out.size() < ROW_MAX) out.add(item(dvr, r));
+                continue;
+            }
+            if (!"done".equals(r.status) || r.watched) continue;
+            String key = r.title.trim().toLowerCase(java.util.Locale.ROOT);
+            List<DvrClient.Recording> eps = shows.get(key);
+            if (eps == null) shows.put(key, eps = new ArrayList<>());
+            eps.add(r);
+        }
+        for (List<DvrClient.Recording> eps : shows.values()) {
+            if (out.size() >= ROW_MAX) break;
+            DvrClient.Recording next = eps.get(eps.size() - 1); // the oldest not watched
+            PlexClient.Item it = item(dvr, next);
+            if (eps.size() > 1) { // the tile's line is short: the episode and the count, not the date
+                String ep = next.episode.isEmpty() ? new java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+                        .format(new java.util.Date(next.start * 1000L)) : next.episode;
+                it.subtitle = ep + " · +" + (eps.size() - 1) + " more";
+            }
+            out.add(it);
         }
         return out;
     }

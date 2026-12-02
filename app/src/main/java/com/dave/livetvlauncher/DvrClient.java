@@ -109,8 +109,11 @@ public final class DvrClient {
         /** The same episode is already set to record at this other time (0 = not). */
         public long alsoStart;
 
-        /** The length of the file: the show plus the padding recorded before and after it. */
-        public long lengthSec() { return (end + padAfter) - (start - padBefore); }
+        /** The file's length in seconds, when the DVR knows it differs (commercials cut out); 0 otherwise. */
+        public double duration;
+
+        /** The length of the file: the show plus the padding recorded before and after it (or less, cut). */
+        public long lengthSec() { return duration > 0 ? Math.round(duration) : (end + padAfter) - (start - padBefore); }
     }
 
     public List<Recording> recordings() throws Exception {
@@ -138,6 +141,7 @@ public final class DvrClient {
             r.position = o.optLong("position");
             r.bytes = o.optLong("bytes");
             r.watched = o.optBoolean("watched");
+            r.duration = o.optDouble("duration", 0);
             JSONArray cs = o.optJSONArray("commercials");
             if (cs != null && cs.length() > 0) {
                 r.commercials = new double[cs.length() * 2];

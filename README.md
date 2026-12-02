@@ -229,7 +229,7 @@ You can change this in Settings → **Play channels with**:
 - **Conflicts:** when more recordings overlap than the tuners can handle, the Recordings screen's **Scheduled** tab (the *All recordings* tile, or ⚙ Settings → DVR server → Recordings) marks the one that can't record with ⚠ and says what's using the tuners. Press OK on it and choose **Record … instead** to record a later airing of the same episode, when there is one.
 - **Record from the Full Guide:** hold OK on a show for *Record this episode*, *Record new episodes* or *Record every episode I don't have*. Shows set to record have a ● in the guide. Hold OK again to cancel one (or stop one that's recording).
 - **Skip commercials:** when the DVR has found the breaks in a recording, *Commercial · OK to skip* shows during each one, and OK jumps past it.
-- **Recordings row** on all three home screens. OK on a partly watched one offers *Resume* or *Start from the beginning*. Where you stopped is saved on the DVR, so another TV picks up from there.
+- **Recordings row** on all three home screens, kept short: what's recording now, then one tile per show with something you haven't watched (up to 12), most recent first. A show's tile is its next episode to watch and says how many more are waiting (*S04E409 · +4 more*). Watched recordings are left out; the *All recordings* tile at the end has everything. OK on a partly watched one offers *Resume* or *Start from the beginning*. Where you stopped is saved on the DVR, so another TV picks up from there.
 
 ## Build the APK
 
