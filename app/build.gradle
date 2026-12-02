@@ -50,6 +50,7 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // Third-party code in the app: Google's open-source media player, plus VLC's open-source engine
     // (used only for video/audio this device can't decode itself, e.g. MPEG-2 / AC-3 on tablets).
     // No ad or analytics SDKs. Sentry: crash and error reports and log lines, masked (see Telemetry.java).

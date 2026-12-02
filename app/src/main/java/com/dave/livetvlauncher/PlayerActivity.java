@@ -963,9 +963,18 @@ public final class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override public void onPlayerError(PlaybackException e) {
                 if (vlc != null) return; // VLC has taken over
-                AppLog.e("Player", (plexMode ? serverName() + " item " : "Channel " + nums[index] + " " + names[index] + " ")
-                        + "error " + e.getErrorCodeName(), e.getCause() != null ? e.getCause() : e);
                 boolean decoderProblem = e.errorCode >= 4000 && e.errorCode < 6000; // decoding / audio output
+                boolean readerCrash = readerCrash(e.errorCode, e.getCause());
+                // Errors it gets past (a retune, VLC) are warnings; only one that ends playback is an
+                // error (and becomes an issue in the error reports).
+                String what = (plexMode ? serverName() + " item " : "Channel " + nums[index] + " " + names[index] + " ")
+                        + "error " + e.getErrorCodeName();
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                if (recovers(plexMode, decoderProblem, readerCrash, retries,
+                        direct && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW))
+                    AppLog.w("Player", what + " · " + cause);
+                else
+                    AppLog.e("Player", what, cause);
                 if (plexMode) {
                     // Dolby Vision decoder failed: retry with the HDR10 base layer, still in ExoPlayer
                     // (keeps Atmos), before giving up to VLC.
@@ -977,8 +986,9 @@ public final class PlayerActivity extends Activity {
                         player.prepare();
                         return;
                     }
-                    // Video or audio this device can't handle: VLC has its own decoders.
-                    if (decoderProblem) { switchPlexToVlc(e.getErrorCodeName()); return; }
+                    // Video or audio this device can't handle, or a file the reader trips over (a damaged
+                    // AC-3 frame in an antenna recording): VLC has its own decoders and is forgiving.
+                    if (decoderProblem || readerCrash) { switchPlexToVlc(e.getErrorCodeName()); return; }
                     plexFailed = true;
                     showError("This file can't play in the built-in player (" + e.getErrorCodeName() + ").\n\n"
                             + (jelly == null && !dvrMode ? "Press OK to open it in the Plex app, or Back to return." : "Press Back to return."));
@@ -1805,6 +1815,25 @@ public final class PlayerActivity extends Activity {
     private static String describe(android.view.Display.Mode m) {
         return m.getPhysicalWidth() + "x" + m.getPhysicalHeight() + " @ "
                 + String.format(java.util.Locale.US, "%.3f", m.getRefreshRate()) + " Hz";
+    }
+
+    /**
+     * The file or stream couldn't be read as it is: a parsing error, or the reader crashing on damaged
+     * data (ExoPlayer reports that as an "unexpected" loader error).
+     */
+    static boolean readerCrash(int errorCode, Throwable cause) {
+        return (errorCode >= 3000 && errorCode < 4000)
+                || cause instanceof androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException;
+    }
+
+    /**
+     * Whether the player gets past a playback error by itself: a video (Plex, Jellyfin, a recording)
+     * switches to VLC for decoder trouble or a reader crash; live TV switches to VLC for decoder
+     * trouble, rejoins the live point, or retunes up to twice.
+     */
+    static boolean recovers(boolean videoFile, boolean decoderProblem, boolean readerCrash, int retriesSoFar, boolean behindLiveWindow) {
+        if (videoFile) return decoderProblem || readerCrash;
+        return decoderProblem || behindLiveWindow || retriesSoFar < 2;
     }
 
     private void retryOrFail(String reason) {
