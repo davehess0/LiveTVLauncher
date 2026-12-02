@@ -160,9 +160,12 @@ Pick a channel and it plays right away in the built-in player, straight from the
 
 **Keep watching in a corner:** turn it on in ⚙ Settings → Playback → **Home while watching**. It's off by default; with it off, Home stops what you're watching, as before.
 - Press **Home** while something plays (a channel, a DVR recording, Plex, Jellyfin or Emby) and it shrinks into a small window in the corner of the screen. It keeps playing over the home screen and other apps, muted.
-- Android's corner window can't be selected with the remote, so the home screen shows a control under it with the channel or title: **OK** turns its sound on or off, and **holding OK** brings it back full screen. Holding the remote's Home button also opens Android's own controls for the window, with a sound button, full screen and close.
+- **Hold the remote's Home button** for Android's controls for the window: a sound button (on / off), full screen and close. Choosing the same channel or video again on the home screen also brings it back full screen.
 - When another app starts playing sound, the corner window goes quiet again.
-- Choosing another channel or video on the home screen replaces what's in the corner and plays it full screen. Closing the window stops it and gives back the tuner. While a channel is in the corner, the Guide's live preview stays off so the corner keeps its tuner.
+- Choosing another channel or video on the home screen plays it full screen, with the sound, while the corner one keeps playing muted. Choosing the one that's in the corner brings it back full screen. With a one-tuner HDHomeRun, two antenna channels can't play at once, so the new one takes over instead.
+- Android shows one corner window at a time: pressing Home on the full screen one moves it into the corner (from the same spot), and the one that was there stops.
+- Closing the window stops it and gives back the tuner. While something is in the corner, the Guide's live preview stays off so the corner keeps its tuner.
+- Android decides how big the corner window is; the app only sets its shape.
 - Two channels at once: only the one with 🔊 goes to the corner; the other closes. You can also hold OK on the playing channel in the channel list and choose **Keep watching in a corner**.
 - This is a different thing from the two channels at once above, which stays inside the player, full screen. The corner window is Android's own picture in picture, so it floats over other apps too.
 

@@ -67,7 +67,7 @@ public final class PlayerActivity extends Activity {
     public static Intent plexIntent(Context c, PlexClient.Item it, String base, String token) {
         String url = PlexClient.strip(base) + it.partKey
                 + (it.partKey.contains("?") ? "&" : "?") + "X-Plex-Token=" + Uri.encode(token);
-        return withLaunchFlags(c, new Intent(c, PlayerActivity.class))
+        return withLaunchFlags(c, new Intent(c, PlayerActivity.class)
                 .putExtra(X_PLEX, true)
                 .putExtra(X_NUMS, new String[]{it.title})
                 .putExtra(X_NAMES, new String[]{it.subtitle})
@@ -76,12 +76,12 @@ public final class PlayerActivity extends Activity {
                 .putExtra("startMs", it.viewOffsetMs)
                 .putExtra("durationMs", it.durationMs)
                 .putExtra("base", base)
-                .putExtra("token", token);
+                .putExtra("token", token));
     }
 
     /** Direct-play a Jellyfin / Emby item (same player mode as Plex; progress goes back to that server). */
     public static Intent mediaIntent(Context c, PlexClient.Item it, String base, String token, String userId) {
-        return withLaunchFlags(c, new Intent(c, PlayerActivity.class))
+        return withLaunchFlags(c, new Intent(c, PlayerActivity.class)
                 .putExtra(X_PLEX, true)
                 .putExtra(X_NUMS, new String[]{it.title})
                 .putExtra(X_NAMES, new String[]{it.subtitle})
@@ -94,7 +94,7 @@ public final class PlayerActivity extends Activity {
                 .putExtra("server", it.source)
                 .putExtra("mediaSourceId", it.mediaSourceId)
                 .putExtra("userId", userId)
-                .putExtra("commercials", it.commercials);
+                .putExtra("commercials", it.commercials));
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -928,6 +928,7 @@ public final class PlayerActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         stopped = false;
+        if (corner != null && corner != this) corner.setCornerSound(false); // the full screen one has the sound
         if (nums == null) return;
         player = new ExoPlayer.Builder(this, renderers())
                 .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, extractors()))
@@ -1055,6 +1056,15 @@ public final class PlayerActivity extends Activity {
         applySubtitles(false);
         if (plexMode) startPlex(); else tune(index, true);
         handler.postDelayed(alertCheck, 5000);
+        // Started again inside the corner window (it took over another video): stays small and muted.
+        if (isInPictureInPictureMode()) {
+            cornerMode = true;
+            cornerSound = false;
+            corner = this;
+            applyAudio();
+            try { setPictureInPictureParams(cornerParams()); } catch (RuntimeException ignored) { }
+            if (cornerListener != null) cornerListener.run();
+        }
     }
 
     private void startPlex() {
@@ -2389,14 +2399,13 @@ public final class PlayerActivity extends Activity {
     // ---- Keep watching in a corner (Android's own picture in picture) ----
     // With the setting on (Settings › Playback), the player opens in its own task, and Home shrinks it
     // to a small window in the corner of the screen instead of stopping it. It plays on, muted, over
-    // the home screen and other apps. Android's corner window can't be selected with the D-pad, so its
-    // sound is turned on and off with a control on the home screen (or Hold Home › its sound button),
-    // and holding OK on that control brings it back full screen. Closing the window stops it and lets
-    // go of the tuner. With the setting off, nothing here happens.
+    // the home screen and other apps. Hold Home opens Android's controls for it: its sound button
+    // (added here), full screen and close. Closing the window stops it and lets go of the tuner. With
+    // the setting off, nothing here happens.
 
     /** The player now in the corner (null: none). */
     private static PlayerActivity corner;
-    /** The home screen's: run when a player goes to the corner, comes back, closes, or its sound changes. */
+    /** The home screen's: run when a player goes to the corner, comes back or closes (its live preview waits meanwhile). */
     static Runnable cornerListener;
     private static final String ACTION_CORNER_SOUND = "com.dave.livetvlauncher.CORNER_SOUND";
     /** In the corner (set just before asking Android, so the sound is already off when it shrinks). */
@@ -2408,7 +2417,6 @@ public final class PlayerActivity extends Activity {
     private android.media.AudioFocusRequest cornerFocus;
 
     static boolean inCorner() { return corner != null; }
-    static boolean cornerHasSound() { return corner != null && corner.cornerSound; }
 
     /** What's playing in the corner: "5.1  KCTV", or the video's title. */
     static String cornerName() {
@@ -2417,24 +2425,41 @@ public final class PlayerActivity extends Activity {
         return p.plexMode ? p.nums[0] : p.nums[p.index] + "  " + p.names[p.index];
     }
 
-    static void toggleCornerSound() { if (corner != null) corner.setCornerSound(!corner.cornerSound); }
-
-    /** Bring the corner player back full screen. */
-    static void expandCorner(Context c) {
-        if (corner == null) return;
-        AppLog.i("Player", "Corner: back to full screen");
-        c.startActivity(new Intent(c, PlayerActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-    }
-
     /**
-     * Flags for opening the player. With the corner setting on: its own task (so Home can shrink it),
-     * and a player already open (in the corner) takes the new channel or video instead of a second one.
+     * Flags for opening the player. With the corner setting on it gets its own task (so Home can
+     * shrink it). With something already in the corner, the new one opens full screen in a task of
+     * its own and the corner keeps playing, unless it's the same channel or video (that comes back
+     * full screen) or both need the antenna and there's only one tuner (then the new one takes over).
      */
     static Intent withLaunchFlags(Context c, Intent i) {
-        if (new Prefs(c).cornerOnHome() && !(c instanceof PlayerActivity))
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return i;
+        if (!new Prefs(c).cornerOnHome() || c instanceof PlayerActivity) return i;
+        PlayerActivity p = corner;
+        if (p != null && !p.sameAs(i) && p.canPlayAlongside(i)) {
+            AppLog.i("Player", "Corner: " + cornerName() + " keeps playing while something else opens");
+            return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        }
+        return i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
+    /** The intent opens what this player is playing. */
+    private boolean sameAs(Intent i) {
+        String[] u = i.getStringArrayExtra(X_URLS);
+        int s = i.getIntExtra(X_START, 0);
+        return u != null && s >= 0 && s < u.length && u[s].equals(urls[plexMode ? 0 : index]);
+    }
+
+    /** It and this can play at once: not both antenna channels on a one-tuner HDHomeRun. */
+    private boolean canPlayAlongside(Intent i) {
+        if (plexMode || i.getBooleanExtra(X_PLEX, false) || ChannelStore.tunerCount() != 1) return true;
+        String[] n = i.getStringArrayExtra(X_NUMS);
+        int s = i.getIntExtra(X_START, 0);
+        if (n == null || s < 0 || s >= n.length) return true;
+        return !usesTuner(n[s]) || !usesTuner(nums[index]);
+    }
+
+    private static boolean usesTuner(String number) {
+        Channel ch = ChannelStore.get().byNumber(number);
+        return ch != null && !ch.iptv && !ch.tunarr;
     }
 
     private boolean canCorner() {
@@ -2446,11 +2471,29 @@ public final class PlayerActivity extends Activity {
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (canCorner()) enterCorner();
-        else if (prefs.cornerOnHome() && isTaskRoot() && !isFinishing()) leftHome = true;
+        else if (prefs.cornerOnHome() && isTaskRoot() && !isFinishing()) {
+            leftHome = true;
+            AppLog.i("Player", "Corner: not now (" + (player == null && vlc == null ? "nothing playing"
+                    : !wantPlay() ? "paused" : error.getVisibility() == View.VISIBLE ? "showing an error" : "exiting") + ")");
+        }
     }
 
     private void enterCorner() {
         if (multi()) closeOther(); // two channels: the one with the sound goes to the corner
+        // Android has one corner window, and won't open another while it's there: the corner one
+        // takes over what this plays (from the same spot), and this one goes.
+        PlayerActivity old = corner;
+        if (old != null && old != this && !old.isFinishing()) {
+            Intent in = new Intent(getIntent()).putExtra(X_START, index);
+            if (plexMode && (player != null || vlc != null)) in.putExtra("startMs", posMs());
+            AppLog.i("Player", "Corner: now " + (plexMode ? nums[0] : nums[index] + "  " + names[index])
+                    + " (" + cornerName() + " stops)");
+            old.setIntent(in);
+            old.recreate();
+            exiting = true;
+            finishAndRemoveTask();
+            return;
+        }
         cornerMode = true;
         cornerSound = false;
         applyAudio();
@@ -2462,6 +2505,7 @@ public final class PlayerActivity extends Activity {
             ok = false;
         }
         if (!ok) {
+            AppLog.w("Player", "Corner: Android said no");
             cornerMode = false;
             applyAudio();
             if (prefs.cornerOnHome() && isTaskRoot()) leftHome = true;
@@ -2582,7 +2626,7 @@ public final class PlayerActivity extends Activity {
     /** Opened again while open (it's in its own task): a new channel or video starts over with it. */
     @Override protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
-        if (in.getStringArrayExtra(X_NUMS) == null) return; // just back to full screen
+        if (in.getStringArrayExtra(X_NUMS) == null || sameAs(in)) return; // just back to full screen
         String[] n = in.getStringArrayExtra(X_NUMS);
         AppLog.i("Player", "Opened again with " + n[Math.min(n.length - 1, Math.max(0, in.getIntExtra(X_START, 0)))]
                 + (cornerMode ? " (was in the corner)" : ""));

@@ -12,6 +12,10 @@ import java.util.concurrent.Executors;
 
 /** Process-wide cache of the channel lineup + guide. Loads off the main thread. */
 public final class ChannelStore {
+    /** The HDHomeRun's tuner count, as it last said (0: not known). */
+    private static volatile int tuners;
+    static int tunerCount() { return tuners; }
+
 
     public interface Listener { void onChannelsChanged(); }
 
@@ -155,6 +159,7 @@ public final class ChannelStore {
                     lastHdhr = r.channels;
                     merged.addAll(r.channels);
                     hdhrStatus = r.tunerSummary;
+                    tuners = r.tuners;
                 } catch (Exception e) {
                     hdhrError = e;
                     AppLog.e("Channels", "HDHomeRun load failed; keeping " + lastHdhr.size() + " cached channels", e);

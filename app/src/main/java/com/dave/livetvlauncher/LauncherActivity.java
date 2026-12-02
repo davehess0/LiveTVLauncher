@@ -170,7 +170,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         applyLook();
         content = new FrameLayout(this);
         container.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        buildCornerControl();
+        PlayerActivity.cornerListener = cornerListener;
         setContentView(container);
         ChannelStore.get().addListener(this);
         PlexStore.get().addListener(plexListener);
@@ -287,7 +287,6 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         }
         if (current != null) current.onShown();
         updateCorner();
-        if (focusCorner && PlayerActivity.inCorner()) content.post(this::focusCornerControl);
         // Back on the home screen: channels a few minutes old are read again, so a favorite just added
         // in the HDHomeRun app (or a channel added on the DVR) shows up.
         ChannelStore.get().refreshIfStale(this, 3 * 60_000L);
@@ -488,66 +487,20 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         }
     }
 
-    // ---- A player keeping on in the corner (Settings › Playback › When you press Home while watching) ----
-    // Android's corner window can't be selected with the D-pad, so the home screen has a control for it,
-    // top right, under the window: OK turns its sound on and off, holding OK brings it back full screen.
+    // ---- A player keeping on in the corner (Settings › Playback › Home while watching) ----
+    // While it's there it has the tuner, so the Guide's live preview stays off until it's gone.
 
-    private TextView cornerControl;
-    private boolean cornerShowing, focusCorner;
+    private boolean cornerShowing;
     private final Runnable cornerListener = this::updateCorner;
-
-    private void buildCornerControl() {
-        cornerControl = Ui.text(this, 17, Ui.TEXT, true);
-        cornerControl.setSingleLine(false);
-        cornerControl.setMaxLines(2);
-        int px = Ui.dp(this, 22), py = Ui.dp(this, 10);
-        cornerControl.setPadding(px, py, px + Ui.dp(this, 6), py);
-        Ui.styleFocusable(cornerControl, 1.04f);
-        cornerControl.setVisibility(View.GONE);
-        cornerControl.setOnClickListener(v -> PlayerActivity.toggleCornerSound());
-        cornerControl.setOnLongClickListener(v -> { PlayerActivity.expandCorner(this); return true; });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.setMargins(0, Ui.dp(this, CORNER_CONTROL_TOP_DP), Ui.dp(this, Ui.SIDE_DP), 0);
-        container.addView(cornerControl, lp);
-        PlayerActivity.cornerListener = cornerListener;
-    }
-
-    /** Below Android TV's corner window (top right). */
-    private static final int CORNER_CONTROL_TOP_DP = 170;
 
     private void updateCorner() {
         boolean on = PlayerActivity.inCorner();
-        if (on) {
-            boolean sound = PlayerActivity.cornerHasSound();
-            String top = (sound ? "🔊  " : "🔇  ") + PlayerActivity.cornerName();
-            String hint = (sound ? "OK: sound off" : "OK: sound on") + "  ·  Hold OK: full screen";
-            android.text.SpannableString t = new android.text.SpannableString(top + "\n" + hint);
-            t.setSpan(new android.text.style.RelativeSizeSpan(0.78f), top.length() + 1, t.length(), 0);
-            t.setSpan(new android.text.style.ForegroundColorSpan(Ui.SUB), top.length() + 1, t.length(), 0);
-            cornerControl.setText(t);
-            cornerControl.setVisibility(View.VISIBLE);
-            if (!cornerShowing) {
-                // Just went to the corner: the home preview lets go (the corner has the tuner), and the
-                // control starts with the focus, so OK right away turns its sound on.
-                if (current != null) current.onHidden();
-                focusCorner = true;
-                if (resumed) content.post(this::focusCornerControl);
-            }
-        } else if (cornerControl.getVisibility() == View.VISIBLE) {
-            boolean hadFocus = cornerControl.hasFocus();
-            cornerControl.setVisibility(View.GONE);
-            focusCorner = false;
-            if (resumed && current != null) {
-                current.onShown(); // the preview can have the tuner again
-                if (hadFocus) current.focusDefault();
-            }
+        if (on && !cornerShowing) {
+            if (current != null) current.onHidden();
+        } else if (!on && cornerShowing && resumed && current != null) {
+            current.onShown(); // the preview can have the tuner again
         }
         cornerShowing = on;
-    }
-
-    private void focusCornerControl() {
-        focusCorner = false;
-        if (PlayerActivity.inCorner() && resumed) cornerControl.requestFocus();
     }
 
     /** The remote's Guide button opens the Full Guide. */
