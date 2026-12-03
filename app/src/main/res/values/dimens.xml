@@ -3,6 +3,8 @@
          gap between them when Android stacks them anyway. values-television has the TV sizes. -->
     <fraction name="dialog_min_width_major">65%</fraction>
     <fraction name="dialog_min_width_minor">90%</fraction>
+    <dimen name="dialog_margin_side">16dp</dimen>
+    <dimen name="dialog_margin_top">32dp</dimen>
     <dimen name="dialog_bar_padding">12dp</dimen>
     <dimen name="dialog_button_text">16sp</dimen>
     <dimen name="dialog_button_height">48dp</dimen>

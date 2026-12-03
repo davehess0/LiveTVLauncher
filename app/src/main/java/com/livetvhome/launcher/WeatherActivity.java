@@ -182,7 +182,7 @@ public final class WeatherActivity extends Activity {
         sv.setFocusable(true);
         sv.addView(t);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this)
-                .setTitle("⚠  " + a.event).setView(sv).setPositiveButton("Close", null).show();
+                .setTitle("⚠  " + a.event).setView(Ui.dialogBody(sv)).setPositiveButton("Close", null).show();
         sv.post(sv::requestFocus);
         if (d.getWindow() != null) d.getWindow().setLayout(Ui.dp(this, 900), Ui.dp(this, 520));
     }

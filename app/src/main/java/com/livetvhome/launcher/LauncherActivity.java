@@ -112,7 +112,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         box.addView(body);
         alertDialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("⚠  " + a.event)
-                .setView(box)
+                .setView(Ui.dialogBody(box))
                 .setPositiveButton("Dismiss", (d, w) -> {
                     prefs.dismissAlert(alert.id, alert.endsMs);
                     AppLog.i("Weather", "Dismissed alert: " + alert.event);
@@ -137,7 +137,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         sv.addView(t);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this)
                 .setTitle("⚠  " + a.event + "  " + a.until(prefs.clock24h()))
-                .setView(sv)
+                .setView(Ui.dialogBody(sv))
                 .setPositiveButton("Dismiss", (x, w) -> {
                     prefs.dismissAlert(a.id, a.endsMs);
                     if (current != null) current.tick();
@@ -541,7 +541,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         in.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this)
                 .setTitle("Enter launcher PIN")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("OK", (d, w) -> {
                     if (pin.equals(in.getText().toString())) {
                         wrongPins = 0;

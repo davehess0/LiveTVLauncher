@@ -126,6 +126,26 @@ public final class Ui {
                 c.getResources().getDisplayMetrics()));
     }
 
+    /**
+     * What goes in a pop-up's setView: the same side margin as its title and message (24dp), plus a
+     * little above and below. Android puts a custom view right against the pop-up's edges, so a text
+     * box or list touched them. A view that already has its own side padding (or whose only child
+     * has, inside a ScrollView) gets just what's missing.
+     */
+    public static View dialogBody(View v) {
+        Context c = v.getContext();
+        int want = dp(c, 24), have = Math.min(v.getPaddingLeft(), v.getPaddingRight());
+        if (v instanceof android.view.ViewGroup && ((android.view.ViewGroup) v).getChildCount() == 1) {
+            View child = ((android.view.ViewGroup) v).getChildAt(0);
+            have += Math.min(child.getPaddingLeft(), child.getPaddingRight());
+        }
+        int side = Math.max(0, want - have);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+        f.setPadding(side, dp(c, 4), side, dp(c, 8));
+        f.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        return f;
+    }
+
     public static TextView text(Context c, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);

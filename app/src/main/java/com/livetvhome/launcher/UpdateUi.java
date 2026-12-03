@@ -179,7 +179,7 @@ final class UpdateUi {
         msg.setText("Starting…");
         AlertDialog dlg = new AlertDialog.Builder(a)
                 .setTitle("Downloading version " + rel.version)
-                .setView(msg)
+                .setView(Ui.dialogBody(msg))
                 .setNegativeButton("Cancel", (d, w) -> cancelled.set(true))
                 .setOnCancelListener(d -> cancelled.set(true))
                 .show();

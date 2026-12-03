@@ -2,6 +2,9 @@
     <!-- Pop-ups on a TV: big buttons for the remote, read from across the room. -->
     <fraction name="dialog_min_width_major">42%</fraction>
     <fraction name="dialog_min_width_minor">60%</fraction>
+    <!-- TVs can crop the picture's edges (overscan): keep pop-ups well inside. -->
+    <dimen name="dialog_margin_side">32dp</dimen>
+    <dimen name="dialog_margin_top">40dp</dimen>
     <dimen name="dialog_bar_padding">16dp</dimen>
     <dimen name="dialog_button_text">17sp</dimen>
     <dimen name="dialog_button_height">52dp</dimen>

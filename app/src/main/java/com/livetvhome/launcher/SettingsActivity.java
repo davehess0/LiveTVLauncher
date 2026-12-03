@@ -540,7 +540,7 @@ public final class SettingsActivity extends Activity {
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         new AlertDialog.Builder(this)
                 .setTitle("HDHomeRun address")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     prefs.setTunerIp(in.getText().toString());
                     ChannelStore.get().refresh(this);
@@ -583,7 +583,7 @@ public final class SettingsActivity extends Activity {
         box.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle("Set up from your phone")
-                .setView(box)
+                .setView(Ui.dialogBody(box))
                 .setPositiveButton("Done", null)
                 .setOnDismissListener(x -> { if (phoneServer != null) { phoneServer.stop(); phoneServer = null; } })
                 .show();
@@ -618,7 +618,7 @@ public final class SettingsActivity extends Activity {
                 .setTitle(editing ? "Edit camera" : "Add camera")
                 .setMessage("In the Eufy app: camera → Settings → Storage (or NAS) → RTSP stream. "
                         + "Turn it on, set a user name and password, and copy the address it shows.")
-                .setView(box)
+                .setView(Ui.dialogBody(box))
                 .setPositiveButton("Save", (d, w) -> {
                     String n = name.getText().toString().trim(), u = url.getText().toString().trim();
                     if (u.isEmpty()) { Toast.makeText(this, "Enter the camera's stream address", Toast.LENGTH_LONG).show(); return; }
@@ -669,7 +669,7 @@ public final class SettingsActivity extends Activity {
         sv.addView(t);
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle("Log · today")
-                .setView(sv)
+                .setView(Ui.dialogBody(sv))
                 .setPositiveButton("Close", null)
                 .show();
         sv.post(() -> { sv.fullScroll(View.FOCUS_DOWN); sv.requestFocus(); });
@@ -684,7 +684,7 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Weather")
                 .setMessage("Shown next to the clock. Uses Open-Meteo (free, no account).")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     String q = in.getText().toString().trim();
                     if (q.isEmpty()) {
@@ -798,7 +798,7 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("DVR server")
                 .setMessage("Live TV goes through the DVR so it can share the tuners with recordings, and you can record from the Full Guide.")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     String v = in.getText().toString().trim();
                     if (v.isEmpty()) { prefs.setDvrUrl(""); ChannelStore.get().refresh(this); DvrStore.get().refresh(this); render(); }
@@ -815,7 +815,7 @@ public final class SettingsActivity extends Activity {
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         new AlertDialog.Builder(this)
                 .setTitle("DVR API key")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     prefs.setDvrKey(in.getText().toString());
                     ChannelStore.get().refresh(this);
@@ -852,7 +852,7 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Tunarr server")
                 .setMessage("Its channels are added after your antenna channels, with Tunarr's own guide.")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     prefs.setTunarrUrl(in.getText().toString());
                     ChannelStore.get().refresh(this);
@@ -990,7 +990,7 @@ public final class SettingsActivity extends Activity {
                 .setTitle("Add IPTV source")
                 .setMessage("An M3U / M3U8 playlist link from an IPTV provider (an Xtream get.php?…type=m3u_plus link works too). "
                         + "Its channels are added after your other channels. Tip: typing links is easier from your phone.")
-                .setView(box)
+                .setView(Ui.dialogBody(box))
                 .setPositiveButton("Add", (d, w) -> {
                     String u = url.getText().toString().trim();
                     if (u.isEmpty()) return;
@@ -1019,7 +1019,7 @@ public final class SettingsActivity extends Activity {
                 .setMessage(isName ? "Shown in Settings and the log." : guide
                         ? "An XMLTV guide file (plain or .gz). Channels are matched by tvg-id, then by name."
                         : "An M3U / M3U8 playlist link (an Xtream get.php?…type=m3u_plus link works too).")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     String v = in.getText().toString().trim();
                     if (isName) { if (!v.isEmpty()) s.name = v; }
@@ -1094,7 +1094,7 @@ public final class SettingsActivity extends Activity {
         msg.setText("Getting a code from Plex…");
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Link Plex")
-                .setView(msg)
+                .setView(Ui.dialogBody(msg))
                 .setNegativeButton("Cancel", null)
                 .show();
         net.execute(() -> {
@@ -1167,7 +1167,7 @@ public final class SettingsActivity extends Activity {
                 .setTitle(name + " server address")
                 .setMessage("The address you open " + name + " at in a browser, with its port (usually 8096). "
                         + "Tip: typing it from your phone is easier (Set up from your phone).")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     prefs.setMediaUrl(kind, in.getText().toString());
                     render();
@@ -1230,7 +1230,7 @@ public final class SettingsActivity extends Activity {
         form.addView(pass);
         new AlertDialog.Builder(this)
                 .setTitle("Sign in to " + name)
-                .setView(form)
+                .setView(Ui.dialogBody(form))
                 .setPositiveButton("Sign in", (d, w) -> {
                     String u = user.getText().toString().trim(), pw = pass.getText().toString();
                     JellyfinClient jc = mediaClient(kind);
@@ -1255,7 +1255,7 @@ public final class SettingsActivity extends Activity {
         msg.setText("Getting a code from Jellyfin…");
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Jellyfin Quick Connect")
-                .setView(msg)
+                .setView(Ui.dialogBody(msg))
                 .setNegativeButton("Cancel", null)
                 .show();
         net.execute(() -> {
@@ -1305,7 +1305,7 @@ public final class SettingsActivity extends Activity {
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         new AlertDialog.Builder(this)
                 .setTitle("Plex server address")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     prefs.setPlexUrl(in.getText().toString());
                     PlexStore.get().refresh(this);
@@ -1329,7 +1329,7 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Launcher settings PIN")
                 .setMessage("Guards this screen only. Your restricted-profile PIN is separate and unchanged.")
-                .setView(in)
+                .setView(Ui.dialogBody(in))
                 .setPositiveButton("Save", (d, w) -> {
                     String s = in.getText().toString().trim();
                     if (!s.isEmpty() && s.length() < 4) {
