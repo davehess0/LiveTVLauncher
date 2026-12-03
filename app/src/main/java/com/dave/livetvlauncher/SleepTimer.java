@@ -41,6 +41,7 @@ final class SleepTimer {
         what = description;
         handler.postDelayed(warn, Math.max(0, ms - 60_000));
         handler.postDelayed(fire, ms);
+        Usage.used("sleep_timer");
         AppLog.i("Sleep", "Timer set: " + description + " (" + ms / 60_000 + " min)");
         Toast.makeText(app, "Sleep timer: " + description, Toast.LENGTH_SHORT).show();
     }

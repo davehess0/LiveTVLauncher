@@ -61,6 +61,7 @@ public final class CamerasActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Usage.used("cameras");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         cams = new Prefs(this).cameras();
         root = new FrameLayout(this);

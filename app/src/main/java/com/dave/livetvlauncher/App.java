@@ -8,6 +8,8 @@ public final class App extends Application {
         super.onCreate();
         Telemetry.init(this); // first, so AppLog's crash handler (installed next) runs before Sentry's
         AppLog.init(this);
+        Usage.init(this);
+        Usage.daily();
         Ui.applyTheme(new Prefs(this).theme());
         Reminders.scheduleAll(this); // alarms don't survive a restart or an app update
     }

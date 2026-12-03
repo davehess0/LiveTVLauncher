@@ -57,6 +57,7 @@ public final class RecordingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Usage.used("recordings_screen");
         Prefs prefs = new Prefs(this);
         dvr = new DvrClient(prefs.dvrUrl(), prefs.dvrKey());
         h24 = prefs.clock24h();

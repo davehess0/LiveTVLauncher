@@ -16,6 +16,7 @@ public final class AppsActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Usage.used("apps_screen");
         getWindow().setBackgroundDrawable(Ui.pageBackground());
         ScrollView sv = Ui.pageScroller(this);
         sv.setClipChildren(false);

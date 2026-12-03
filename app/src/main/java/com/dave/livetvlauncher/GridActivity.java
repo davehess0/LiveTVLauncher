@@ -10,6 +10,7 @@ public final class GridActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Usage.used("guide");
         getWindow().setBackgroundDrawable(Ui.pageBackground());
         grid = new GuideGrid(this, false, ch -> Apps.play(this, ch, ChannelStore.get().visible(new Prefs(this))));
         setContentView(grid);

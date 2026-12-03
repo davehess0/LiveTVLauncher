@@ -226,16 +226,16 @@ public final class DvrStore {
         boolean series = episode || (!ai.movie && !ai.seriesId.isEmpty());
         if (r == null) {
             labels.add(ai.movie ? "● Record this movie" : episode ? "● Record this episode" : "● Record this");
-            acts.add(() -> act(a, after, "Recording " + ai.title, d -> d.record(ch.dvrId, ai.start)));
+            acts.add(() -> act(a, after, "Recording " + ai.title, d -> { d.record(ch.dvrId, ai.start); Usage.used("recording_scheduled"); }));
         } else {
             labels.add("recording".equals(r.status) ? "■ Stop recording" : "Cancel this recording");
             acts.add(() -> act(a, after, "recording".equals(r.status) ? "Stopping the recording" : "Recording cancelled", d -> d.cancel(r.id)));
         }
         if (!series) return;
         labels.add("●● Record new episodes");
-        acts.add(() -> act(a, after, ai.title + ": new episodes will be recorded", d -> d.recordSeries(ch.dvrId, ai.start, "new", true)));
+        acts.add(() -> act(a, after, ai.title + ": new episodes will be recorded", d -> { d.recordSeries(ch.dvrId, ai.start, "new", true); Usage.used("series_rule_set"); }));
         labels.add("●● Record every episode I don't have");
-        acts.add(() -> act(a, after, ai.title + ": every episode you don't have will be recorded", d -> d.recordSeries(ch.dvrId, ai.start, "all", true)));
+        acts.add(() -> act(a, after, ai.title + ": every episode you don't have will be recorded", d -> { d.recordSeries(ch.dvrId, ai.start, "all", true); Usage.used("series_rule_set"); }));
     }
 
     private interface Call { void run(DvrClient d) throws Exception; }

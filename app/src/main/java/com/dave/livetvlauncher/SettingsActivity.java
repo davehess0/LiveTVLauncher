@@ -33,6 +33,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Usage.used("settings");
         prefs = new Prefs(this);
         getWindow().setBackgroundDrawable(Ui.pageBackground());
 
@@ -387,6 +388,10 @@ public final class SettingsActivity extends Activity {
         heading(SYSTEM, "Updates, security and the device");
         row("Check for updates", Updater.currentVersion(this), v -> checkForUpdates());
         row("Settings PIN", prefs.pin().isEmpty() ? "Off" : "On", v -> askPin());
+        row("Share usage statistics", prefs.shareUsage() ? "On · which features are used, never what you watch" : "Off", v -> {
+            prefs.setShareUsage(!prefs.shareUsage());
+            render();
+        });
         row("Log", "Today's events and errors · kept " + AppLog.KEEP_DAYS + " days", v -> showLog());
         row("Android settings", "Wi-Fi, display, sound" + (isRestrictedProfile() ? ", restricted profile" : ""), v -> Apps.openSystemSettings(this));
         row("Home screen app", HomeApps.status(this) + " · switch launchers", v -> chooseHomeApp());

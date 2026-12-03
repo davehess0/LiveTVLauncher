@@ -7,6 +7,8 @@ your Tunarr server and IPTV playlist / guide if you add them, Open-Meteo (and Zi
 
 **Error reports:** crashes, error lines and the app's log lines are sent to the developer's [Sentry](https://sentry.io) project, so problems can be found and fixed. Tokens, passwords and keys are masked first, exactly as in the on-device log (⚙ Settings → Log). No screenshots or screen recordings are sent, and nothing that identifies you.
 
+**Usage statistics:** to see which features are used, the app also counts each use of a feature (live TV by kind of source, the guide, recordings, Plex / Jellyfin / Emby playback, the sleep timer, cameras, weather and so on). Once a day it sends a summary with the app version, the device model, the layout and theme, and which kinds of source are set up (yes / no, or how many). Never channel names, titles, addresses, accounts, or which other apps you open. Installs are told apart by a random ID made for this alone. ⚙ Settings → System → **Share usage statistics** turns it off.
+
 ## The three layouts (switch any time in ⚙ Settings → Home screen layout)
 
 | | Layout | What it is | Best for |

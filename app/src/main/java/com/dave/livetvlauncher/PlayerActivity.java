@@ -677,6 +677,7 @@ public final class PlayerActivity extends Activity {
 
     private void showFullGuide(String channel) {
         if (fullGuide == null) return;
+        Usage.used("guide_over_video");
         hideChannelGuide();
         banner.animate().alpha(0f).setDuration(150).start();
         if (controls != null) { handler.removeCallbacks(hideControls); controls.setVisibility(View.GONE); }
@@ -1076,6 +1077,7 @@ public final class PlayerActivity extends Activity {
     }
 
     private void startPlex() {
+        Usage.used(dvrMode ? "recording_played" : mediaKind + "_played");
         // Resume where Plex says you left off (minus a few seconds of context).
         long start = Math.max(0, plexStartMs - 5000);
         tuneStartedAt = System.currentTimeMillis();
@@ -1190,6 +1192,7 @@ public final class PlayerActivity extends Activity {
         // In a commercial break of a DVR recording: OK skips to the end of it.
         int b = currentBreak();
         if (b >= 0 && b != dismissedBreak && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            Usage.used("commercial_skipped");
             AppLog.i("DVR", "Skipped a commercial break (" + Math.round(commercials[b + 1] - commercials[b]) + " s)");
             seekToMs((long) (commercials[b + 1] * 1000));
             if (skipHint != null) skipHint.setVisibility(View.GONE);
@@ -1974,6 +1977,7 @@ public final class PlayerActivity extends Activity {
         error.setVisibility(View.GONE);
         spinner.setVisibility(View.VISIBLE); // tuning can take a few seconds (Tunarr longer)
         tuneStartedAt = System.currentTimeMillis();
+        if (userAction) Usage.used(Usage.liveKind(prefs, urls[index]));
         AppLog.i("Player", "Tune " + nums[index] + " " + names[index] + (userAction ? "" : " (retry)") + " · " + urls[index]);
         // Free the old tuner before taking a new one, then record the new channel
         // (http://<tuner>:5004/auto/v<channel>) into the timeshift buffer and play from that.
@@ -2135,6 +2139,7 @@ public final class PlayerActivity extends Activity {
     }
 
     private void startSecond(int pos) {
+        Usage.used("multiview");
         hideChannelGuide();
         if (pos == index) return;
         secondIndex = pos;

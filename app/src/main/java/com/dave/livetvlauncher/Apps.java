@@ -43,6 +43,7 @@ public final class Apps {
     }
 
     public static void launch(Activity a, String pkg) {
+        Usage.used("app_opened"); // which app isn't recorded
         Intent i = launchIntent(a, pkg);
         if (i == null) {
             Toast.makeText(a, "That app isn't installed or isn't allowed in this profile.",

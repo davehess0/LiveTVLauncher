@@ -238,6 +238,10 @@ public final class Prefs {
     public String dvElKind(String titleKey) { return sp.getString("dvEl:" + titleKey, ""); }
     public void setDvElKind(String titleKey, String v) { sp.edit().putString("dvEl:" + titleKey, v).apply(); }
 
+    /** Anonymous usage statistics (Usage.java), on unless turned off in Settings. */
+    public boolean shareUsage() { return sp.getBoolean("shareUsage", true); }
+    public void setShareUsage(boolean v) { sp.edit().putBoolean("shareUsage", v).apply(); }
+
     public boolean subtitles() { return sp.getBoolean("subtitles", false); }
     public void setSubtitles(boolean v) { sp.edit().putBoolean("subtitles", v).apply(); }
 

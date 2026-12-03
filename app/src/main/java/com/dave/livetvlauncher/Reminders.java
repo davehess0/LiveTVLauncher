@@ -87,6 +87,7 @@ final class Reminders {
     }
 
     static void add(Context c, Channel ch, Channel.Airing a) {
+        Usage.used("reminder_set");
         List<Reminder> list = all(c);
         for (Reminder r : list) if (r.channel.equals(ch.number) && r.start == a.start) return;
         Reminder r = new Reminder();
