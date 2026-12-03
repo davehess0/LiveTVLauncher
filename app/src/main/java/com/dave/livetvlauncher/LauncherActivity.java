@@ -154,6 +154,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
+        keepOutOfRecentsOnTv();
         container = new FrameLayout(this);
         // The ground (and its corner glow) follow the chosen look; see applyLook().
         ground = new View(this);
@@ -306,6 +307,22 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         if (current != null) current.onHidden();
         handler.removeCallbacks(ticker);
         super.onPause();
+    }
+
+    /**
+     * On a TV this is the home screen, which stays out of the recent apps. On a phone or tablet it's
+     * an app like any other: in the recent apps, so you can switch back to it from another app.
+     */
+    @SuppressWarnings("deprecation")
+    private void keepOutOfRecentsOnTv() {
+        boolean tv = getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+        try {
+            for (android.app.ActivityManager.AppTask t : getSystemService(android.app.ActivityManager.class).getAppTasks()) {
+                if (t.getTaskInfo().persistentId == getTaskId()) t.setExcludeFromRecents(tv);
+            }
+        } catch (Exception ignored) {
+            // not worth failing over
+        }
     }
 
     /** Pressing Home while already home: leave the guide overlay and go back to the top. */

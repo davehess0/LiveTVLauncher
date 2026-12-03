@@ -63,7 +63,15 @@ public final class SettingsActivity extends Activity {
         about.setText("Live TV Home " + Updater.currentVersion(this) + "\nNo ads, no accounts. Error reports go to Sentry, secrets masked.");
         about.setPadding(Ui.dp(this, 14), 0, 0, 0);
         if (!narrow) left.addView(about);
-        root.addView(left, Ui.lp(Ui.dp(this, narrow ? 64 : 340), -1));
+        // Scrolls when the screen is too short for every category (a phone on its side).
+        android.widget.ScrollView leftScroll = new android.widget.ScrollView(this);
+        leftScroll.setFillViewport(true); // the version text still sits at the bottom when it all fits
+        leftScroll.setVerticalScrollBarEnabled(false);
+        leftScroll.setClipChildren(false);
+        leftScroll.setBackgroundColor(0x14FFFFFF);
+        left.setBackgroundColor(0);
+        leftScroll.addView(left);
+        root.addView(leftScroll, Ui.lp(Ui.dp(this, narrow ? 64 : 340), -1));
 
         // Right: the selected category.
         pane = Ui.pageScroller(this);
