@@ -29,6 +29,7 @@ public final class SettingsActivity extends Activity {
     private static final String[][] CATEGORIES = {
             {HOME, "▦"}, {PLAYBACK, "▶"}, {SOURCES, "☰"}, {CAMERAS, "◉"}, {WEATHER, "◐"}, {SYSTEM, "⚙"}};
     private String category = HOME;
+    private boolean narrow;
     private final java.util.Map<String, View> catViews = new java.util.LinkedHashMap<>();
 
     @Override protected void onCreate(Bundle b) {
@@ -39,6 +40,8 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setClipChildren(false);
+        // A narrow screen (a phone): the categories as icons only, so the settings themselves fit.
+        narrow = getResources().getConfiguration().screenWidthDp < 700;
 
         // Left: the categories.
         LinearLayout left = new LinearLayout(this);
@@ -46,11 +49,12 @@ public final class SettingsActivity extends Activity {
         left.setClipChildren(false);
         left.setClipToPadding(false);
         left.setBackgroundColor(0x14FFFFFF);
-        left.setPadding(Ui.dp(this, 36), Ui.dp(this, 36), Ui.dp(this, 24), Ui.dp(this, 28));
+        if (narrow) left.setPadding(Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16));
+        else left.setPadding(Ui.dp(this, 36), Ui.dp(this, 36), Ui.dp(this, 24), Ui.dp(this, 28));
         TextView title = Ui.text(this, 28, Ui.TEXT, true);
         title.setText("Settings");
         title.setPadding(Ui.dp(this, 14), 0, 0, Ui.dp(this, 20));
-        left.addView(title);
+        if (!narrow) left.addView(title);
         for (String[] c : CATEGORIES) left.addView(categoryRow(c[0], c[1]), Ui.margins(Ui.lp(-1, Ui.dp(this, 56)), 0, 0, 0, Ui.dp(this, 6)));
         left.addView(new View(this), Ui.lpWeight(-1, 0, 1));
         TextView about = Ui.text(this, 13, Ui.SUB, false);
@@ -58,8 +62,8 @@ public final class SettingsActivity extends Activity {
         about.setMaxLines(3);
         about.setText("Live TV Home " + Updater.currentVersion(this) + "\nNo ads, no accounts. Error reports go to Sentry, secrets masked.");
         about.setPadding(Ui.dp(this, 14), 0, 0, 0);
-        left.addView(about);
-        root.addView(left, Ui.lp(Ui.dp(this, 340), -1));
+        if (!narrow) left.addView(about);
+        root.addView(left, Ui.lp(Ui.dp(this, narrow ? 64 : 340), -1));
 
         // Right: the selected category.
         pane = Ui.pageScroller(this);
@@ -68,7 +72,8 @@ public final class SettingsActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        list.setPadding(Ui.dp(this, 48), Ui.dp(this, 36), Ui.dp(this, 56), Ui.dp(this, Ui.SCROLL_CLEAR_DP + 8));
+        if (narrow) list.setPadding(Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, Ui.SCROLL_CLEAR_DP + 8));
+        else list.setPadding(Ui.dp(this, 48), Ui.dp(this, 36), Ui.dp(this, 56), Ui.dp(this, Ui.SCROLL_CLEAR_DP + 8));
         pane.addView(list);
         root.addView(pane, Ui.lpWeight(0, -1, 1));
 
@@ -83,7 +88,8 @@ public final class SettingsActivity extends Activity {
     private View categoryRow(String name, String glyph) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+        if (narrow) r.setGravity(Gravity.CENTER);
+        r.setPadding(narrow ? 0 : Ui.dp(this, 14), 0, narrow ? 0 : Ui.dp(this, 14), 0);
         float rad = Ui.dp(this, 14);
         // At rest nothing; the open category keeps a soft fill; focused: the usual glow.
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
@@ -100,19 +106,20 @@ public final class SettingsActivity extends Activity {
         TextView l = Ui.text(this, 18, Ui.TEXT, true);
         l.setText(name);
         l.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        r.addView(l);
+        if (narrow) r.setContentDescription(name);
+        else r.addView(l);
         r.setOnFocusChangeListener((v, has) -> {
             Ui.lift(v, has, 1.0f);
             // Moving through the categories shows each one straight away. (Not while the pane is
             // being rebuilt: removing the focused row briefly hands focus to a category.)
-            if (has && !rendering && !name.equals(category)) {
-                category = name;
-                expanded.clear();
-                pane.scrollTo(0, 0);
-                render();
-            }
+            if (has && !rendering) showCategory(name);
         });
-        r.setOnClickListener(v -> focusPane());
+        // A tap (touch screen) doesn't move focus, so it opens the category itself; OK on a remote
+        // goes into its settings.
+        r.setOnClickListener(v -> {
+            if (v.isInTouchMode()) showCategory(name);
+            else focusPane();
+        });
         r.setOnKeyListener((v, code, e) -> {
             if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (e.getAction() == KeyEvent.ACTION_DOWN) focusPane();
@@ -122,6 +129,14 @@ public final class SettingsActivity extends Activity {
         });
         catViews.put(name, r);
         return r;
+    }
+
+    private void showCategory(String name) {
+        if (name.equals(category)) return;
+        category = name;
+        expanded.clear();
+        pane.scrollTo(0, 0);
+        render();
     }
 
     /** Into the right pane: its first row. */
