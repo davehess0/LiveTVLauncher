@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.dave.livetvlauncher'
+    namespace 'com.livetvhome.launcher'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.dave.livetvlauncher'
+        applicationId 'com.livetvhome.launcher'
         minSdk 26          // Shield 2019 runs Android 11 (API 30)
         targetSdk 34
         versionCode 65
@@ -19,6 +19,24 @@ android {
 
     buildFeatures {
         buildConfig true
+    }
+
+    // Two builds from the same code:
+    // - app: Live TV Home, com.livetvhome.launcher.
+    // - bridge: the same app under its first ID. Copies installed under that ID can only update to an
+    //   APK with the same ID, so each release carries this one too, under the old file names they look
+    //   for. It installs the app above, hands over its settings, and then sends Home there.
+    flavorDimensions 'id'
+    productFlavors {
+        app {
+            dimension 'id'
+            buildConfigField 'boolean', 'BRIDGE', 'false'
+        }
+        bridge {
+            dimension 'id'
+            applicationId 'com.dave.livetvlauncher'
+            buildConfigField 'boolean', 'BRIDGE', 'true'
+        }
     }
 
     buildTypes {
@@ -45,6 +63,16 @@ android {
             // Chromecast with Google TV, Sony) run 32-bit Android on a 64-bit chip.
             include 'arm64-v8a', 'armeabi-v7a'
             universalApk false
+        }
+    }
+
+    // Release file names. The app's say 64-bit / 32-bit rather than the processor names, so copies
+    // installed under the old ID (which pick the file naming their processor) take the bridge's.
+    applicationVariants.all { v ->
+        v.outputs.all { o ->
+            def abi = o.getFilter('ABI')
+            if (v.flavorName == 'bridge') o.outputFileName = "app-${abi}-${v.buildType.name}.apk"
+            else o.outputFileName = "LiveTVHome-${abi == 'arm64-v8a' ? '64bit' : '32bit'}${v.buildType.name == 'debug' ? '-debug' : ''}.apk"
         }
     }
 }

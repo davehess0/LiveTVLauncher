@@ -8,6 +8,8 @@
     <!-- Full Guide "Remind me": an alarm a minute before the show starts (exact, so it's on time). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- After the move to this app ID: "Remove the old copy" opens Android's uninstall screen for it. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -31,6 +33,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- This app under its old ID and its new one (see Migration). -->
+        <package android:name="com.dave.livetvlauncher" />
+        <package android:name="com.livetvhome.launcher" />
         <package android:name="com.silicondust.view" />
         <package android:name="com.plexapp.android" />
         <package android:name="com.google.android.youtube.tv" />

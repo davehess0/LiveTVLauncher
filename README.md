@@ -81,14 +81,16 @@ Updates install from inside the app, with no computer or `adb` needed. It works 
 **Publishing an update:**
 1. Raise `versionCode` and `versionName` in `app/build.gradle`.
 2. Build the APK on the **same computer** as the installed copy. Release builds are signed with that computer's debug key, and Android only accepts an update signed with the same key. APKs built by GitHub Actions use a different key every run, so they can't update an existing install.
-3. Create a GitHub Release tagged `v<versionName>` (for example `v1.2`) and attach the `.apk`.
+3. Create a GitHub Release tagged `v<versionName>` (for example `v1.2`) and attach all four APKs: `LiveTVHome-64bit.apk` and `LiveTVHome-32bit.apk` from `outputs/apk/app/release/`, and the bridge's `app-arm64-v8a-release.apk` and `app-armeabi-v7a-release.apk` from `outputs/apk/bridge/release/`.
+
+**The app ID changed** (December 2026) from `com.dave.livetvlauncher` to `com.livetvhome.launcher`. Android can only update an app to an APK with the same ID, so each release also carries a *bridge* build under the old ID, named the way older copies look for. A copy under the old ID updates to the bridge, which installs the app under the new ID next to it, hands over its settings (only to that app, signed with the same key), and from then on sends Home there. The new app then offers to remove the old copy. On a TV with a restricted profile, allow the new app in that profile (Allowed apps) **before** removing the old copy, or the profile is left without its home screen. The Home button helper (Accessibility) has to be turned on again for the new copy.
 
 ## Log
 
 The launcher keeps a small log to help track down problems: channel loading, tuning and how long it took, playback errors, Tunarr, Plex and weather failures, cameras, and crashes.
 - One file is kept per day, and only the last 3 days are kept. Each day's file stops at 1 MB, so it can't grow large.
 - To read it on the TV, go to ⚙ Settings → **Log**.
-- To copy it to a computer: `adb pull /sdcard/Android/data/com.dave.livetvlauncher/files/logs`
+- To copy it to a computer: `adb pull /sdcard/Android/data/com.livetvhome.launcher/files/logs`
 - Plex tokens, HDHomeRun keys and camera passwords are masked before anything is written.
 
 ## Weather
@@ -242,8 +244,8 @@ Pick one:
 
 Because VLC's engine is large, a build makes one APK per processor type instead of one that holds both:
 
-- `app-arm64-v8a-release.apk` (64-bit, about 59 MB): **NVIDIA Shield, OnePlus Pad**, most phones and tablets, and the Android emulator (which translates ARM apps).
-- `app-armeabi-v7a-release.apk` (32-bit, about 45 MB): many TVs and streaming boxes run 32-bit Android even on a 64-bit chip, such as **Onn** boxes, **Chromecast with Google TV** and many **Sony** TVs. The 64-bit APK won't install on those ("App not installed").
+- `LiveTVHome-64bit.apk` (64-bit, about 59 MB): **NVIDIA Shield, OnePlus Pad**, most phones and tablets, and the Android emulator (which translates ARM apps).
+- `LiveTVHome-32bit.apk` (32-bit, about 45 MB): many TVs and streaming boxes run 32-bit Android even on a 64-bit chip, such as **Onn** boxes, **Chromecast with Google TV** and many **Sony** TVs. The 64-bit APK won't install on those ("App not installed").
 
 Not sure which one? Try the 64-bit APK first, and if Android says *App not installed*, use the 32-bit one. Updates from inside the app pick the right one for you automatically, and the phone page's **Install an update** says so if you send the wrong one.
 
@@ -263,7 +265,7 @@ The first time you open Live TV Home (on any device where it isn't already the h
 
 - If Android's prompt has another launcher selected, select **Live TV Home** first: *Set as default* stays greyed out until you do.
 - **NVIDIA Shield and Google TV:** these TVs have no screen for approving another home app, so Android refuses the request. Choose **Set up Home button** instead (offered when it's refused): it opens Accessibility settings, where you turn on **Live TV Home: Home button** (on the Shield: Settings → Device Preferences → Accessibility). From then on, whenever the TV's own home screen opens (the Home button, or backing out of an app), Live TV Home opens instead. It only notices the TV's home screen opening and doesn't read anything on screen. Turn it off there, or pick another home screen app in ⚙ Settings → System → Home screen app, to undo it. In a restricted profile, it has to be turned on in that profile.
-- If it doesn't work, the app says why and what to do on that device. Some TV builds (Google TV, some Android TV) have no prompt, and the home screen can be set once from a computer with `adb shell cmd role add-role-holder android.app.role.HOME com.dave.livetvlauncher`. Fire TV doesn't allow other home screens, and a restricted profile can't change it (use the main profile).
+- If it doesn't work, the app says why and what to do on that device. Some TV builds (Google TV, some Android TV) have no prompt, and the home screen can be set once from a computer with `adb shell cmd role add-role-holder android.app.role.HOME com.livetvhome.launcher`. Fire TV doesn't allow other home screens, and a restricted profile can't change it (use the main profile).
 
 On a phone or tablet (OnePlus Pad, etc.) that's all you need. On the Shield's **restricted profile**, Android blocks changing the home app, so use the adb steps below instead (run from the main profile).
 
@@ -275,7 +277,7 @@ Do these steps from the **main (owner) profile**. The restricted profile's PIN a
 2. **Install the app** from your computer:
    ```
    adb connect <shield-ip>:5555
-   adb install -r app-release.apk
+   adb install -r LiveTVHome-64bit.apk
    ```
 3. **Allow it in the restricted profile.** Settings → Device Preferences → Security & restrictions → Restricted profile → **Allowed apps** → turn on **Live TV Home**. Also check that **HDHomeRun** and **Plex** are allowed.
 4. **Find the restricted profile's user ID:**
@@ -294,7 +296,7 @@ Do these steps from the **main (owner) profile**. The restricted profile's PIN a
    ```
    adb shell cmd package resolve-activity --user 10 -a android.intent.action.MAIN -c android.intent.category.HOME
    ```
-   You should see `com.dave.livetvlauncher`.
+   You should see `com.livetvhome.launcher`.
 
 ### Getting out / undoing
 - **Exit the restricted profile:** inside the profile, open ⚙ Settings → *Android settings* → Device Preferences → Security & restrictions → **Exit restricted profile** (it asks for your PIN). Confirm this menu is there **before** step 6. It used to be reachable from the stock home screen.
@@ -317,7 +319,7 @@ Do these steps from the **main (owner) profile**. The restricted profile's PIN a
 
 ## Project layout
 ```
-app/src/main/java/com/dave/livetvlauncher/
+app/src/main/java/com/livetvhome/launcher/
   LauncherActivity   HOME screen host; swaps layouts
   GuideLayout        Layout A
   WallLayout         Layout B
