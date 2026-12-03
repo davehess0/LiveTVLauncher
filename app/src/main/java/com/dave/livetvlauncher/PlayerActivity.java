@@ -94,7 +94,8 @@ public final class PlayerActivity extends Activity {
                 .putExtra("server", it.source)
                 .putExtra("mediaSourceId", it.mediaSourceId)
                 .putExtra("userId", userId)
-                .putExtra("commercials", it.commercials);
+                .putExtra("commercials", it.commercials)
+                .putExtra("frameRate", it.frameRate);
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -111,6 +112,8 @@ public final class PlayerActivity extends Activity {
     private DvrClient dvr;
     /** DVR recording: its commercial breaks (start, end pairs in seconds), or null. */
     private double[] commercials;
+    /** DVR recording: its frame rate from the DVR, so the TV switches before the picture starts (0 = measure it). */
+    private float dvrFps;
     private TextView skipHint;
     /** The break the viewer chose to sit through (not offered again). */
     private int dismissedBreak = -1;
@@ -343,6 +346,7 @@ public final class PlayerActivity extends Activity {
                 dvrMode = true;
                 dvr = new DvrClient(plexBase, plexToken);
                 commercials = in.getDoubleArrayExtra("commercials");
+                dvrFps = standardRate(in.getFloatExtra("frameRate", 0));
             } else if (kind != null && !"plex".equals(kind)) {
                 mediaKind = kind;
                 mediaSourceId = in.getStringExtra("mediaSourceId");
@@ -1087,7 +1091,7 @@ public final class PlayerActivity extends Activity {
                 AppLog.w("Player", serverName() + ": couldn't list subtitle files (" + e.getClass().getSimpleName() + ")");
             }
             final List<PlexClient.SubFile> files = subs;
-            final float serverFps = dvrMode ? 0 : jelly != null ? jelly.lastFrameRate : plex.lastFrameRate;
+            final float serverFps = dvrMode ? dvrFps : jelly != null ? jelly.lastFrameRate : plex.lastFrameRate;
             boolean converted = !dvrMode && chooseOriginalOrConverted();
             if (!converted && !dvrMode) checkProfile7(jelly != null ? jelly.lastDvProfile : plex.lastDvProfile);
             handler.post(() -> switchDisplayThen(serverFps, () -> {

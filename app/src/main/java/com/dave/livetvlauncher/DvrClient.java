@@ -111,6 +111,8 @@ public final class DvrClient {
 
         /** The file's length in seconds, when the DVR knows it differs (commercials cut out); 0 otherwise. */
         public double duration;
+        /** The video's frame rate as the DVR read it from the file (0 = not known yet). */
+        public double frameRate;
 
         /** The length of the file: the show plus the padding recorded before and after it (or less, cut). */
         public long lengthSec() { return duration > 0 ? Math.round(duration) : (end + padAfter) - (start - padBefore); }
@@ -142,6 +144,7 @@ public final class DvrClient {
             r.bytes = o.optLong("bytes");
             r.watched = o.optBoolean("watched");
             r.duration = o.optDouble("duration", 0);
+            r.frameRate = o.optDouble("frameRate", 0);
             JSONArray cs = o.optJSONArray("commercials");
             if (cs != null && cs.length() > 0) {
                 r.commercials = new double[cs.length() * 2];

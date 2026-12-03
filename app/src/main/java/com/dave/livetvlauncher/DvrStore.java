@@ -149,6 +149,7 @@ public final class DvrStore {
         it.viewOffsetMs = r.position * 1000L;
         it.durationMs = r.lengthSec() * 1000L;
         it.commercials = r.commercials;
+        it.frameRate = (float) r.frameRate;
         return it;
     }
 

@@ -42,6 +42,8 @@ public final class PlexClient {
         public boolean onWatchlist;
         /** DVR recordings: commercial breaks as start, end pairs (seconds into the file). */
         public double[] commercials;
+        /** DVR recordings: the video's frame rate as the DVR read it (0 = not known). */
+        public float frameRate;
         /** From a server shared with you (not the one linked in Settings): where it plays from. */
         public String serverBase, serverToken, machineId;
         /** When it was last watched (Unix seconds), to order Continue Watching across servers. */
