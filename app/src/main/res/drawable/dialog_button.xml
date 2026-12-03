@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Pop-up buttons: quiet glass at rest; selected, brighter glass with a white edge (the launcher's focus look). -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Inset top and bottom on a phone (dimens), so stacked buttons don't touch. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="@dimen/dialog_button_inset" android:insetBottom="@dimen/dialog_button_inset">
+<selector>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="#40FFFFFF" />
@@ -21,3 +24,4 @@
         </shape>
     </item>
 </selector>
+</inset>

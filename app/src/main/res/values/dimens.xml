@@ -1,0 +1,12 @@
+<resources>
+    <!-- Pop-ups (themes.xml) on a TV; values-port has the phone sizes. -->
+    <fraction name="dialog_min_width_major">42%</fraction>
+    <fraction name="dialog_min_width_minor">60%</fraction>
+    <dimen name="dialog_bar_padding">16dp</dimen>
+    <dimen name="dialog_button_text">17sp</dimen>
+    <dimen name="dialog_button_height">52dp</dimen>
+    <dimen name="dialog_button_min_width">120dp</dimen>
+    <dimen name="dialog_button_padding">24dp</dimen>
+    <dimen name="dialog_button_gap">10dp</dimen>
+    <dimen name="dialog_button_inset">0dp</dimen>
+</resources>

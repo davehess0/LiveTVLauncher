@@ -1121,7 +1121,10 @@ public final class SettingsActivity extends Activity {
                 }
             } catch (Exception e) {
                 AppLog.w("Plex", "Linking failed: " + e.getMessage());
-                ui.post(() -> msg.setText("Couldn't link Plex: " + e.getMessage()));
+                String why = e instanceof java.net.UnknownHostException
+                        ? "Couldn't reach plex.tv. Check that this device is online, and that a DNS or ad blocker isn't blocking plex.tv."
+                        : "Couldn't link Plex: " + e.getMessage();
+                ui.post(() -> msg.setText(why));
             }
         });
     }
