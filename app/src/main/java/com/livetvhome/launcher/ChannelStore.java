@@ -157,10 +157,17 @@ public final class ChannelStore {
                     hdhrStatus = r.tunerSummary;
                 } catch (Exception e) {
                     hdhrError = e;
-                    AppLog.e("Channels", "HDHomeRun load failed; keeping " + lastHdhr.size() + " cached channels", e);
                     merged.addAll(lastHdhr); // keep the last good lineup through an outage
-                    hdhrStatus = "Can't reach HDHomeRun (" + e.getClass().getSimpleName()
-                            + "). Retrying automatically, or set the tuner IP in Settings.";
+                    if (e instanceof HdhrClient.NotATuner) {
+                        // A setup problem, not a bug: the address belongs to some other device.
+                        AppLog.w("Channels", e.getMessage() + "; keeping " + lastHdhr.size() + " cached channels");
+                        hdhrStatus = ((HdhrClient.NotATuner) e).host + " isn't an HDHomeRun (it answered with a web page). "
+                                + "Set the tuner IP in Settings, or use Find HDHomeRun.";
+                    } else {
+                        AppLog.e("Channels", "HDHomeRun load failed; keeping " + lastHdhr.size() + " cached channels", e);
+                        hdhrStatus = "Can't reach HDHomeRun (" + e.getClass().getSimpleName()
+                                + "). Retrying automatically, or set the tuner IP in Settings.";
+                    }
                 }
                 String tunarrStatus = "";
                 boolean tunarrFailed = false;

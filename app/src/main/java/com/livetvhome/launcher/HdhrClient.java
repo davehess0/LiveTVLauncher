@@ -75,12 +75,12 @@ public final class HdhrClient {
 
         for (String url : discoverUrls) {
             try {
-                JSONObject d = new JSONObject(get(url));
+                JSONObject d = new JSONObject(tunerJson(url));
                 tuners++;
                 deviceAuth.append(d.optString("DeviceAuth", ""));
                 String base = d.optString("BaseURL", url.replace("/discover.json", ""));
                 String lineupUrl = d.optString("LineupURL", stripSlash(base) + "/lineup.json");
-                JSONArray lineup = new JSONArray(get(lineupUrl));
+                JSONArray lineup = new JSONArray(tunerJson(lineupUrl));
                 for (int i = 0; i < lineup.length(); i++) {
                     JSONObject c = lineup.getJSONObject(i);
                     String num = c.optString("GuideNumber", "");
@@ -245,6 +245,30 @@ public final class HdhrClient {
             // No network or broadcast not allowed: the caller falls back to the cloud lookup.
         }
         return found;
+    }
+
+    /** Something answered at the tuner's address, but with a web page: not an HDHomeRun. */
+    static final class NotATuner extends Exception {
+        final String host;
+
+        NotATuner(String url) {
+            super("Not an HDHomeRun: " + url + " answered with a web page");
+            String h = android.net.Uri.parse(url).getHost();
+            host = h == null ? url : h;
+        }
+    }
+
+    /** True if a reply is a web page (a router, a NAS, a DNS or ad blocker's page) instead of JSON. */
+    static boolean webPage(String body) {
+        String t = body == null ? "" : body.trim();
+        return t.startsWith("<");
+    }
+
+    /** {@link #get} for the tuner's own files (discover.json, lineup.json). */
+    private static String tunerJson(String url) throws Exception {
+        String body = get(url);
+        if (webPage(body)) throw new NotATuner(url);
+        return body;
     }
 
     static String get(String url) throws Exception {
