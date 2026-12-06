@@ -27,9 +27,10 @@ public final class Ui {
     public static int CARD = 0x24FFFFFF;        // tiles: frosted glass
     public static int CARD_FOCUS = 0x38FFFFFF;  // focused tile: slightly brighter glass...
     public static int FOCUS_GLOW = 0xFFFFFFFF;  // ...with a glow fading out around it
+    public static int GLOW_ALPHA = 0x8C;        // how bright that glow is right at the tile's edge
     public static int PANEL = 0x1FFFFFFF;       // large panels, e.g. the Guide's preview
     public static int ACCENT = 0xFF64B5F6;      // live TV details: channel names, progress bars
-    /** Liquid Glass: tiles get a bright rim along their top edge that fades down the sides. */
+    /** Liquid Glass: tiles are clear lenses with bright, refracting edges (see {@link Lens}). */
     public static boolean GLASS_RIM = false;
     /** The ground takes its color from the selected show's art (From the show, Liquid Glass). */
     public static boolean GROUND_FROM_ART = false;
@@ -59,7 +60,7 @@ public final class Ui {
         theme = t;
         GROUND_GLOW = 0; GLASS_RIM = false; GROUND_FROM_ART = false; ART_STRENGTH = 0.55f;
         SCRIM_ALPHA = new int[]{0x99, 0xCC, 0xF2};
-        FOCUS_GLOW = 0xFFFFFFFF; PANEL = 0x1FFFFFFF;
+        FOCUS_GLOW = 0xFFFFFFFF; GLOW_ALPHA = 0x8C; PANEL = 0x1FFFFFFF;
         switch (t) {
             case THEME_MIDNIGHT: // deep blue-black with a blue glow, blue-tinted glass (like Google TV / Plex)
                 BG = 0xFF0C1424; GROUND_GLOW = 0xFF1D3A6B;
@@ -75,10 +76,11 @@ public final class Ui {
                 BG = 0xFF101826; CARD = 0x26FFFFFF; CARD_FOCUS = 0x3DFFFFFF; ACCENT = 0xFF8EC5FF;
                 GROUND_FROM_ART = true; ART_STRENGTH = 0.5f; SCRIM_ALPHA = new int[]{0x8C, 0xBF, 0xEB};
                 break;
-            case THEME_GLASS: // tvOS 26-style: art shows through clear glass with a bright rim
+            case THEME_GLASS: // tvOS 26-style: art shows through clear glass with thick, light-bending edges
                 BG = 0xFF101826; CARD = 0x1AFFFFFF; CARD_FOCUS = 0x33FFFFFF; PANEL = 0x1AFFFFFF;
                 ACCENT = 0xFF9CCBFF; GLASS_RIM = true; GROUND_FROM_ART = true; ART_STRENGTH = 0.7f;
                 SCRIM_ALPHA = new int[]{0x66, 0xA0, 0xE0};
+                GLOW_ALPHA = 0x59; // the glass edge itself shows focus; the halo stays soft
                 break;
             default: // Classic black: near-black ground, grey glass
                 BG = 0xFF0A0A0C; CARD = 0x24FFFFFF; CARD_FOCUS = 0x38FFFFFF; ACCENT = 0xFF64B5F6;
@@ -184,7 +186,7 @@ public final class Ui {
 
     public static void styleFocusable(View v, float focusScale) {
         Context c = v.getContext();
-        float r = dp(c, 18);
+        float r = dp(c, GLASS_RIM ? 26 : 18); // Liquid Glass: rounder, closer to a pill
         v.setBackground(glassWithGlow(c, r, CARD));
         v.setFocusable(true);
         v.setClickable(true);
@@ -242,40 +244,108 @@ public final class Ui {
         return s;
     }
 
-    /** A glass surface: a translucent fill, plus (Liquid Glass) a bright rim that catches the light. */
+    /** A glass surface: a translucent fill, or (Liquid Glass) a clear lens with thick, light-catching edges. */
     public static android.graphics.drawable.Drawable glass(Context c, int fill, float radiusPx, boolean focused) {
         if (!GLASS_RIM || fill == 0) return rounded(fill, radiusPx, 0, 0);
-        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                rounded(fill, radiusPx, 0, 0), new Rim(radiusPx, dp(c, focused ? 2 : 1.5f), focused)});
+        return new Lens(fill, radiusPx, dp(c, focused ? 1.5f : 1.2f), dp(c, 11), focused);
     }
 
     /**
-     * The Liquid Glass edge: a thin rim, brightest along the top-left (where light would hit) and
-     * fading to almost nothing toward the bottom-right.
+     * Liquid Glass, modeled on a slab of clear glass: the middle stays almost perfectly clear so
+     * what's behind shows through, while the thick edges bend the light. That reads as a bright
+     * band hugging the inside of the edge (strongest at the top-left and bottom-right corners,
+     * where light would catch the curve), a faint sheen across the top, a slight shade toward the
+     * bottom, and a crisp thin rim on the very outside.
      */
-    public static final class Rim extends android.graphics.drawable.Drawable {
-        private final float radius, width;
+    public static final class Lens extends android.graphics.drawable.Drawable {
+        private final int fill;
+        private final float radius, rimW, maxBand;
         private final boolean bright;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
+        private float band;
+        private int steps;
 
-        Rim(float radiusPx, float widthPx, boolean bright) {
-            radius = radiusPx; width = widthPx; this.bright = bright;
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(widthPx);
+        Lens(int fill, float radiusPx, float rimPx, float maxBandPx, boolean bright) {
+            this.fill = fill; radius = radiusPx; rimW = rimPx; maxBand = maxBandPx; this.bright = bright;
+            fillPaint.setColor(withAlpha(fill, Math.round(Color.alpha(fill) * 0.55f))); // clearer than plain glass
+            bandPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(rimPx);
+            glintPaint.setStyle(Paint.Style.STROKE);
+            glintPaint.setStrokeWidth(rimPx * 0.7f);
+            shadePaint.setStyle(Paint.Style.STROKE);
         }
 
         @Override protected void onBoundsChange(android.graphics.Rect b) {
-            paint.setShader(new android.graphics.LinearGradient(b.left, b.top, b.left + b.width() * 0.6f, b.bottom,
-                    new int[]{bright ? 0xE6FFFFFF : 0x99FFFFFF, 0x26FFFFFF, 0x0DFFFFFF}, new float[]{0f, 0.45f, 1f},
-                    android.graphics.Shader.TileMode.CLAMP));
+            // The edge band is as thick as the curve allows: thinner on small, tight tiles.
+            band = Math.max(rimW * 2, Math.min(maxBand, Math.min(radius * 0.7f, Math.min(b.width(), b.height()) * 0.22f)));
+            steps = Math.max(4, Math.round(band));
+            bandPaint.setStrokeWidth(band / steps);
+            android.graphics.Shader.TileMode clamp = android.graphics.Shader.TileMode.CLAMP;
+            // Light catches the top-left and the bottom-right; the other two corners stay quiet.
+            int hi = bright ? 0xFFFFFFFF : 0xF2FFFFFF, lo = bright ? 0x26FFFFFF : 0x14FFFFFF;
+            int[] diag = {hi, lo, lo, bright ? 0xE6FFFFFF : 0xCCFFFFFF};
+            float[] at = {0f, 0.4f, 0.6f, 1f};
+            bandPaint.setShader(new android.graphics.LinearGradient(b.left, b.top, b.right, b.bottom, diag, at, clamp));
+            rimPaint.setShader(new android.graphics.LinearGradient(b.left, b.top, b.right, b.bottom,
+                    new int[]{0xFFFFFFFF, bright ? 0x4DFFFFFF : 0x2EFFFFFF, bright ? 0x4DFFFFFF : 0x2EFFFFFF, 0xF2FFFFFF},
+                    at, clamp));
+            // A second, inner reflection of the light, just inside the rim, only near the lit corners.
+            glintPaint.setShader(new android.graphics.LinearGradient(b.left, b.top, b.right, b.bottom,
+                    new int[]{bright ? 0xCCFFFFFF : 0xA6FFFFFF, 0x00FFFFFF, 0x00FFFFFF, bright ? 0xB3FFFFFF : 0x8CFFFFFF},
+                    new float[]{0f, 0.3f, 0.7f, 1f}, clamp));
+            // The glass is thicker at the bottom: a little darker there, just inside the edge.
+            shadePaint.setStrokeWidth(band / steps);
+            shadePaint.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom,
+                    new int[]{0x00000000, 0x00000000, bright ? 0x24000000 : 0x2E000000}, new float[]{0f, 0.5f, 1f}, clamp));
+            // A soft sheen at the top fading to a slight shade at the bottom, like light through a lens.
+            sheenPaint.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom,
+                    new int[]{bright ? 0x2EFFFFFF : 0x1FFFFFFF, 0x00FFFFFF, 0x00000000, 0x1A000000},
+                    new float[]{0f, 0.45f, 0.6f, 1f}, clamp));
         }
 
         @Override public void draw(Canvas canvas) {
             android.graphics.Rect b = getBounds();
-            float h = width / 2f;
+            r.set(b);
+            canvas.drawRoundRect(r, radius, radius, fillPaint);
+            canvas.drawRoundRect(r, radius, radius, sheenPaint);
+            // Shade: rings stepping inward, strongest a little inside the edge, fading out both ways.
+            for (int i = 0; i < steps; i++) {
+                float t = (i + 0.5f) / steps, in = band * t;
+                float k = t < 0.3f ? t / 0.3f : (1 - t) / 0.7f;
+                shadePaint.setAlpha(Math.round(255 * k * k));
+                r.set(b.left + in, b.top + in, b.right - in, b.bottom - in);
+                canvas.drawRoundRect(r, Math.max(0, radius - in), Math.max(0, radius - in), shadePaint);
+            }
+            // The refracting edge: thin rings stepping inward, bright at the edge and fading to clear.
+            for (int i = 0; i < steps; i++) {
+                float t = (i + 0.5f) / steps, in = band * t, fade = (1 - t) * (1 - t) * (1 - t);
+                bandPaint.setAlpha(Math.round((bright ? 210 : 175) * fade));
+                r.set(b.left + in, b.top + in, b.right - in, b.bottom - in);
+                float rr = Math.max(0, radius - in);
+                canvas.drawRoundRect(r, rr, rr, bandPaint);
+            }
+            // The inner reflection, soft: a few faint rings around a point just inside the rim.
+            for (int j = -2; j <= 2; j++) {
+                float gi = rimW * (2.6f + j * 0.7f);
+                glintPaint.setAlpha(j == 0 ? 150 : Math.abs(j) == 1 ? 80 : 30);
+                r.set(b.left + gi, b.top + gi, b.right - gi, b.bottom - gi);
+                canvas.drawRoundRect(r, Math.max(0, radius - gi), Math.max(0, radius - gi), glintPaint);
+            }
+            float h = rimW / 2f;
             r.set(b.left + h, b.top + h, b.right - h, b.bottom - h);
-            canvas.drawRoundRect(r, radius - h, radius - h, paint);
+            canvas.drawRoundRect(r, radius - h, radius - h, rimPaint);
+        }
+
+        @Override public void getOutline(android.graphics.Outline outline) {
+            outline.setRoundRect(getBounds(), radius);
+            outline.setAlpha(0.35f); // a soft shadow under the lifted glass, not a solid one
         }
 
         @Override public void setAlpha(int alpha) { }
@@ -285,7 +355,9 @@ public final class Ui {
         // background); without one it logs "Invalid drawable added to LayerDrawable" with a stack trace.
         @Override public ConstantState getConstantState() {
             return new ConstantState() {
-                @Override public android.graphics.drawable.Drawable newDrawable() { return new Rim(radius, width, bright); }
+                @Override public android.graphics.drawable.Drawable newDrawable() {
+                    return new Lens(fill, radius, rimW, maxBand, bright);
+                }
                 @Override public int getChangingConfigurations() { return 0; }
             };
         }
@@ -302,7 +374,6 @@ public final class Ui {
      * {@code spreadPx} further out. Drawn as plain rings, which every Android version draws quickly.
      */
     public static final class Glow extends android.graphics.drawable.Drawable {
-        private static final int EDGE_ALPHA = 0x8C;
         private final float radius, spread;
         private final int steps;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -321,7 +392,7 @@ public final class Ui {
             android.graphics.Rect b = getBounds();
             for (int i = 0; i < steps; i++) {
                 float t = (i + 0.5f) / steps, out = spread * t, fade = (1 - t) * (1 - t) * (1 - t);
-                paint.setColor(withAlpha(FOCUS_GLOW, Math.round(EDGE_ALPHA * fade)));
+                paint.setColor(withAlpha(FOCUS_GLOW, Math.round(GLOW_ALPHA * fade)));
                 r.set(b.left - out, b.top - out, b.right + out, b.bottom + out);
                 canvas.drawRoundRect(r, radius + out, radius + out, paint);
             }
