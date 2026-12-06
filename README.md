@@ -30,7 +30,7 @@ The design is inspired by Apple TV:
 - **Midnight blue:** deep blue-black with a soft blue glow and blue-tinted glass, like Google TV and Plex.
 - **Colors from the show:** the background takes its color from the art of whatever is selected, so the screen changes mood as you move around.
 - **Deep teal:** a dark blue-green slate with teal glass and accents.
-- **Liquid Glass:** modeled on Apple TV's tvOS 26: clear glass tiles with a bright rim, and more of the selected show's art showing through, tinted from it.
+- **Liquid Glass:** modeled on Apple TV's tvOS 26: clear glass tiles with thick, light-catching edges and rounded pill corners, and more of the selected show's art showing through, tinted from it.
 
 Each profile keeps its own choice. The colors for each look are in `Ui.applyTheme()` if you want to tune them.
 
