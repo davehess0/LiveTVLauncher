@@ -25,10 +25,16 @@
         <item name="android:buttonBarButtonStyle">@style/LauncherDialogButton</item>
         <item name="android:buttonBarStyle">@style/LauncherDialogButtonBar</item>
         <item name="android:listViewStyle">@style/LauncherDialogList</item>
+        <!-- The message text: room below it, before the lighter button area starts. -->
+        <item name="android:textViewStyle">@style/LauncherDialogTextView</item>
         <item name="android:editTextColor">#FFFFFFFF</item>
         <item name="android:textColorHint">#99FFFFFF</item>
     </style>
+    <style name="LauncherDialogTextView" parent="@android:style/Widget.Material.TextView">
+        <item name="android:paddingBottom">@dimen/dialog_bar_gap_above</item>
+    </style>
     <style name="LauncherDialogTitle">
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
         <item name="android:textAppearance">@style/LauncherDialogTitleText</item>

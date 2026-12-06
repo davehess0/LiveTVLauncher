@@ -6,6 +6,7 @@
     <dimen name="dialog_margin_side">16dp</dimen>
     <dimen name="dialog_margin_top">32dp</dimen>
     <dimen name="dialog_bar_padding">12dp</dimen>
+    <dimen name="dialog_bar_gap_above">20dp</dimen> <!-- room below a pop-up's message, before the lighter button area -->
     <dimen name="dialog_button_text">16sp</dimen>
     <dimen name="dialog_button_height">48dp</dimen>
     <dimen name="dialog_button_min_width">72dp</dimen>
