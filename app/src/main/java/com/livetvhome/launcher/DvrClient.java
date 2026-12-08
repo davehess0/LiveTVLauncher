@@ -89,6 +89,34 @@ public final class DvrClient {
         return out;
     }
 
+    // ---- scores ----
+
+    /**
+     * Scores of the games in the guide that have started: channel id + "@" + start → "DAL 17 · SEA 21 · 4:12 - 3rd".
+     * The DVR leaves out games it's recording, so a recording isn't spoiled.
+     */
+    public java.util.Map<String, String> scores() throws Exception {
+        JSONArray arr = new JSONArray(request("GET", "/api/scores", null));
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.getJSONObject(i), sc = o.optJSONObject("score");
+            if (sc == null) continue;
+            StringBuilder line = new StringBuilder();
+            JSONArray teams = sc.optJSONArray("teams");
+            for (int j = 0; teams != null && j < teams.length(); j++) {
+                JSONObject t = teams.getJSONObject(j);
+                String name = t.optString("abbr", "");
+                if (name.isEmpty()) name = t.optString("name", "");
+                if (line.length() > 0) line.append("  ·  ");
+                line.append(name).append(' ').append(t.optString("score", ""));
+            }
+            String detail = sc.optString("detail", "");
+            if (!detail.isEmpty()) line.append("  ·  ").append(detail);
+            out.put(o.optString("channelId") + "@" + o.optLong("start"), line.toString());
+        }
+        return out;
+    }
+
     // ---- recordings ----
 
     public static final class Recording {

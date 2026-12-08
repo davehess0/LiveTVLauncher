@@ -546,7 +546,9 @@ public final class GuideLayout extends HomeLayout {
         if (a != null) {
             heroTitle.setText(a.title);
             String ep = a.episodeTitle.isEmpty() ? "" : "  ·  " + (a.episodeNumber.isEmpty() ? "" : a.episodeNumber + " ") + a.episodeTitle;
-            heroMeta.setText(Ui.range(a, h24) + "  ·  " + Ui.timeLeft(a, now) + ep + (info != null ? "  ·  " + info : ""));
+            String score = Scores.get().line(ch, a);
+            heroMeta.setText(Ui.range(a, h24) + "  ·  " + Ui.timeLeft(a, now) + ep + (score != null ? "  ·  " + score : "")
+                    + (info != null ? "  ·  " + info : ""));
             heroProgress.setVisibility(View.VISIBLE);
             heroSynopsis.setText(a.synopsis);
             heroProgress.setProgress(a.progress(now));
@@ -569,6 +571,7 @@ public final class GuideLayout extends HomeLayout {
 
     @Override public void tick() {
         clock.setText(Ui.clock(prefs.clock24h()));
+        Scores.get().refreshIfStale(host);
         showWeather(weather);
         for (Row r : rows) fillRow(r);
         refreshRecent();

@@ -66,6 +66,7 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             clock.setText(Ui.clock(prefs.clock24h()));
+            Scores.get().refreshIfStale(host);
             // A new half hour: shows that ended drop off and the window moves on.
             if (minStart() > winStart) rebuild(true);
             else if (sel >= 0) { drawRuler(); showDetails(); }
@@ -234,6 +235,7 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
         shown = true;
         ChannelStore.get().addListener(this);
         ChannelStore.get().refreshIfStale(host, 30 * 60_000L);
+        Scores.get().refreshIfStale(host);
         rebuild(true);
         handler.removeCallbacks(ticker);
         handler.postDelayed(ticker, 30_000);
@@ -692,6 +694,8 @@ public final class GuideGrid extends FrameLayout implements ChannelStore.Listene
                 .append(" – ").append(time(host, a.end));
         if (!none && !a.episodeNumber.isEmpty()) meta.append("  ·  ").append(a.episodeNumber);
         if (!none && !a.episodeTitle.isEmpty()) meta.append("  ·  “").append(a.episodeTitle).append("”");
+        String score = none ? null : Scores.get().line(ch, a);
+        if (score != null) meta.append("  ·  ").append(score);
         dMeta.setText(meta);
         if (none) {
             dStatus.setText("");

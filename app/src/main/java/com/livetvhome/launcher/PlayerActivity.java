@@ -788,7 +788,8 @@ public final class PlayerActivity extends Activity {
             giTitle.setText(a.title);
             String ep = a.episodeTitle.isEmpty() ? ""
                     : "  ·  " + (a.episodeNumber.isEmpty() ? "" : a.episodeNumber + " ") + a.episodeTitle;
-            giMeta.setText(Ui.range(a, h24) + "  ·  " + Ui.timeLeft(a, now) + ep);
+            String score = Scores.get().line(ch, a);
+            giMeta.setText(Ui.range(a, h24) + "  ·  " + Ui.timeLeft(a, now) + ep + (score != null ? "  ·  " + score : ""));
             giMeta.setVisibility(View.VISIBLE);
             giProgress.setProgress(a.progress(now));
             giProgress.setVisibility(View.VISIBLE);
@@ -808,6 +809,11 @@ public final class PlayerActivity extends Activity {
 
     private void showChannelGuide() {
         if (guide == null) return;
+        Scores.get().refreshIfStale(this, () -> {
+            if (guide == null || guide.getVisibility() != View.VISIBLE) return;
+            ((ChannelGuideAdapter) guideList.getAdapter()).notifyDataSetChanged();
+            if (guideInfo != null) updateGuideInfo(guideList.getSelectedItemPosition());
+        });
         banner.animate().alpha(0f).setDuration(150).start();
         if (controls != null) { handler.removeCallbacks(hideControls); controls.setVisibility(View.GONE); }
         ((ChannelGuideAdapter) guideList.getAdapter()).notifyDataSetChanged();
@@ -923,7 +929,9 @@ public final class PlayerActivity extends Activity {
             String mark = (recording ? "● " : "") + (playing ? "▶ " : "");
             name.setText(mark + names[i]);
             name.setVisibility(a != null ? View.VISIBLE : View.GONE);
-            show.setText(a != null ? a.title : mark + names[i]);
+            // A game on now: its score after the title ("NFL Football  ·  DAL 17  ·  SEA 21  ·  4:12 - 3rd").
+            String score = a != null ? Scores.get().line(ch, a) : null;
+            show.setText(a != null ? a.title + (score != null ? "  ·  " + score : "") : mark + names[i]);
             pl.setProgress(a != null ? a.progress(now) : 0);
             pl.setVisibility(a != null ? View.VISIBLE : View.GONE);
             // The highlight is an outline, so text keeps its colors.
@@ -2475,6 +2483,7 @@ public final class PlayerActivity extends Activity {
     }
 
     private void showBanner() {
+        Scores.get().refreshIfStale(this);
         if (multi()) { updateTags(); applyMulti(); applyAudio(); return; } // each screen has its own label
         boolean paused = (player != null || vlc != null) && !wantPlay();
         long behind = behindLiveMs();
@@ -2490,6 +2499,9 @@ public final class PlayerActivity extends Activity {
         if (a != null) {
             bannerTitle.setText(a.title);
             String meta = Ui.range(a, h24) + "  ·  " + Ui.timeLeft(a, now);
+            // The score only at live: behind live, it would give away what's about to happen.
+            String score = behind > 0 ? null : Scores.get().line(ch, a);
+            if (score != null) meta += "  ·  " + score;
             if (n != null) meta += "      Next: " + n.title;
             bannerMeta.setText(meta);
             bannerProgress.setProgress(a.progress(now));
