@@ -139,10 +139,15 @@ public final class PlayerActivity extends Activity {
                     skipHint.setPadding(Ui.dp(PlayerActivity.this, 22), Ui.dp(PlayerActivity.this, 12), Ui.dp(PlayerActivity.this, 22), Ui.dp(PlayerActivity.this, 12));
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.END);
                     lp.setMargins(0, 0, Ui.dp(PlayerActivity.this, 48), Ui.dp(PlayerActivity.this, 48));
+                    // Phones / tablets: tap the hint to skip. Not focusable, so the TV remote's OK still works as before.
+                    skipHint.setFocusable(false);
+                    skipHint.setClickable(true);
+                    skipHint.setOnClickListener(x -> skipBreak());
                     root.addView(skipHint, lp);
                 }
+                skipHint.bringToFront();
                 long left = Math.round(commercials[b + 1] - posMs() / 1000.0);
-                skipHint.setText("Commercial · " + left + " s   ·   OK to skip  ▶▶");
+                skipHint.setText("Commercial · " + left + " s   ·   " + (isTv() ? "OK" : "Tap") + " to skip  ▶▶");
                 skipHint.setVisibility(View.VISIBLE);
             } else if (skipHint != null) {
                 skipHint.setVisibility(View.GONE);
@@ -150,6 +155,23 @@ public final class PlayerActivity extends Activity {
             handler.postDelayed(this, 1000);
         }
     };
+
+    private Boolean tv;
+    private boolean isTv() {
+        if (tv == null) tv = getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+        return tv;
+    }
+
+    /** Skips to the end of the commercial break playing now. Returns false when none is. */
+    private boolean skipBreak() {
+        int b = currentBreak();
+        if (b < 0 || b == dismissedBreak || (player == null && vlc == null)) return false;
+        Usage.used("commercial_skipped");
+        AppLog.i("DVR", "Skipped a commercial break (" + Math.round(commercials[b + 1] - commercials[b]) + " s)");
+        seekToMs((long) (commercials[b + 1] * 1000));
+        if (skipHint != null) skipHint.setVisibility(View.GONE);
+        return true;
+    }
     private String mediaSourceId;
     private boolean jellyStarted;
     private final Runnable reporter = new Runnable() {
@@ -272,6 +294,9 @@ public final class PlayerActivity extends Activity {
     private long posMs() { return vlc != null ? vlc.timeMs() : player != null ? player.getCurrentPosition() : 0; }
     private long durMs() {
         long d = vlc != null ? vlc.lengthMs() : player != null ? player.getDuration() : 0;
+        // A DVR recording whose clock restarts partway (Pluto's pieces, joined) reads as far shorter
+        // than it is. Trust the DVR's length then, so it isn't marked watched minutes in.
+        if (dvrMode && plexDurationMs > 0 && d > 0 && d < plexDurationMs / 2) return plexDurationMs;
         return d > 0 ? d : plexDurationMs;
     }
     private void seekToMs(long ms) { if (vlc != null) vlc.seekTo(ms); else if (player != null) player.seekTo(ms); }
@@ -1199,14 +1224,7 @@ public final class PlayerActivity extends Activity {
         }
         if (player == null && vlc == null) return false;
         // In a commercial break of a DVR recording: OK skips to the end of it.
-        int b = currentBreak();
-        if (b >= 0 && b != dismissedBreak && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
-            Usage.used("commercial_skipped");
-            AppLog.i("DVR", "Skipped a commercial break (" + Math.round(commercials[b + 1] - commercials[b]) + " s)");
-            seekToMs((long) (commercials[b + 1] * 1000));
-            if (skipHint != null) skipHint.setVisibility(View.GONE);
-            return true;
-        }
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && skipBreak()) return true;
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
