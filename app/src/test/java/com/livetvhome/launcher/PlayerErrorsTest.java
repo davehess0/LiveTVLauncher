@@ -32,4 +32,11 @@ public class PlayerErrorsTest {
         assertTrue(PlayerActivity.recovers(false, true, false, 2, false));
         assertTrue(PlayerActivity.recovers(false, false, false, 2, true));
     }
+
+    @Test public void aLiveStreamNoReaderRecognizesGoesToVlc() {
+        // An IPTV stream in a format ExoPlayer can't read: retuning never helps, VLC may play it.
+        assertTrue(PlayerActivity.liveNeedsVlc(PARSING_CONTAINER_UNSUPPORTED));
+        assertTrue(PlayerActivity.liveNeedsVlc(DECODING_FAILED));
+        assertFalse("a dropped connection is retuned, not handed to VLC", PlayerActivity.liveNeedsVlc(IO_UNSPECIFIED));
+    }
 }

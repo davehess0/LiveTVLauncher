@@ -76,7 +76,7 @@ public final class PlexStore {
                 AppLog.i("Plex", "Loaded " + lib.serverName + ": " + lib.continueWatching.size() + " continue watching, "
                         + lib.recentMovies.size() + " recent movies");
             } catch (Exception e) {
-                AppLog.e("Plex", "Library refresh failed", e);
+                AppLog.problem("Plex", "Library refresh failed", e);
                 status = "Can't reach Plex server";
                 loadedAt = System.currentTimeMillis() - 4 * 60_000L;
             } finally {

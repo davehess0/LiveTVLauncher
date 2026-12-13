@@ -69,9 +69,36 @@ final class AppLog {
     static void w(String tag, String msg) { log("WARN", tag, msg, null); }
     static void e(String tag, String msg, Throwable t) { log("ERROR", tag, msg, t); }
 
+    /**
+     * A source failed to load. When it's because the source can't be reached or answered with an
+     * error (no network, wrong address, server down, bad sign-in), that's the user's setup, not a
+     * bug: it's a warning, which still shows in the log but doesn't open an error report each
+     * retry. Anything else is an error, so real bugs still get reported.
+     */
+    static void problem(String tag, String msg, Throwable t) {
+        log(unreachable(t) ? "WARN" : "ERROR", tag, msg, t);
+    }
+
+    /** True when {@code t} (or its cause) means the source couldn't be reached or refused, rather than a bug. */
+    static boolean unreachable(Throwable t) {
+        for (int depth = 0; t != null && depth < 5; depth++, t = t.getCause()) {
+            if (t instanceof SourceError
+                    || t instanceof java.net.UnknownHostException     // no such address / no network
+                    || t instanceof java.net.SocketTimeoutException   // nothing answered in time
+                    || t instanceof java.net.SocketException          // refused, reset, no route, network down
+                    || t instanceof javax.net.ssl.SSLException        // the server's certificate or TLS
+                    || t instanceof java.io.EOFException) return true; // the server hung up mid-answer
+            if (t instanceof java.io.IOException && t.getMessage() != null
+                    && t.getMessage().startsWith("unexpected end of stream")) return true;
+        }
+        return false;
+    }
+
     private static void log(String level, String tag, String msg, Throwable t) {
         String text = mask(msg + (t != null ? " · " + t.getClass().getSimpleName() + ": " + t.getMessage() : ""));
-        if ("ERROR".equals(level)) Log.e(TAG, tag + ": " + text); else Log.i(TAG, tag + ": " + text);
+        if ("ERROR".equals(level)) Log.e(TAG, tag + ": " + text);
+        else if ("WARN".equals(level)) Log.w(TAG, tag + ": " + text);
+        else Log.i(TAG, tag + ": " + text);
         long now = System.currentTimeMillis();
         io.execute(() -> append(now, level, tag, text));
         Telemetry.log(level, tag, text, t);

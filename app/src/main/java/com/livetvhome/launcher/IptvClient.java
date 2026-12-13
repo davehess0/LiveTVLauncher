@@ -123,7 +123,7 @@ final class IptvClient {
                 applyGuide(r.guideUrl, r.channels);
             } catch (Exception e) {
                 r.guideFailed = true;
-                AppLog.e("IPTV", "Guide failed (" + AppLog.mask(r.guideUrl) + "); channels still play", e);
+                AppLog.problem("IPTV", "Guide failed (" + AppLog.mask(r.guideUrl) + "); channels still play", e);
             }
         }
         return r;
@@ -287,7 +287,7 @@ final class IptvClient {
 
     /** Opens a URL, following redirects across http / https (Java won't on its own). */
     static HttpURLConnection open(String address) throws Exception {
-        String url = address.trim();
+        String url = rawGithub(address.trim());
         if (!url.matches("(?i)^https?://.*")) url = "http://" + url;
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -304,11 +304,23 @@ final class IptvClient {
             }
             if (code != 200) {
                 c.disconnect();
-                throw new Exception("HTTP " + code + " from " + AppLog.mask(url));
+                throw new SourceError("HTTP " + code + " from " + AppLog.mask(url), code);
             }
             return c;
         }
         throw new Exception("Too many redirects from " + AppLog.mask(address));
+    }
+
+    private static final Pattern GITHUB_BLOB =
+            Pattern.compile("(?i)^(?:https?://)?(?:www\\.)?github\\.com/([^/]+)/([^/]+)/(?:blob|raw)/(.+?)(?:\\?.*)?$");
+
+    /**
+     * A GitHub file page (github.com/owner/repo/blob/branch/list.m3u) is a web page about the file,
+     * not the file: people copy that address from the browser. Use the file itself instead.
+     */
+    static String rawGithub(String url) {
+        Matcher m = GITHUB_BLOB.matcher(url);
+        return m.matches() ? "https://raw.githubusercontent.com/" + m.group(1) + "/" + m.group(2) + "/" + m.group(3) : url;
     }
 
     /** The response body, un-gzipped when it's a .gz file or gzip-encoded. */

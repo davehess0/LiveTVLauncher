@@ -59,7 +59,7 @@ public final class MediaStore {
                     PlexClient.Library lib = jc.load();
                     synchronized (this) { libs.put(t[0], lib); status.put(t[0], lib.serverName); }
                 } catch (Exception e) {
-                    AppLog.e(jc.name(), "Library refresh failed", e);
+                    AppLog.problem(jc.name(), "Library refresh failed", e);
                     synchronized (this) { libs.remove(t[0]); status.put(t[0], "Can't reach " + jc.name() + " server"); }
                 }
             }

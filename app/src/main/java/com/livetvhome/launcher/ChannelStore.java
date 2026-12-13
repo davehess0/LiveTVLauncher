@@ -135,7 +135,7 @@ public final class ChannelStore {
                     } catch (Exception e) {
                         fromDvr = null;
                         dvrFailed = true;
-                        AppLog.e("Channels", "DVR at " + dvrUrl + " didn't answer (" + e.getMessage() + "); using the tuner directly", null);
+                        AppLog.problem("Channels", "DVR at " + dvrUrl + " didn't answer; using the tuner directly", e);
                     }
                 }
                 if (fromDvr != null) {
@@ -164,7 +164,7 @@ public final class ChannelStore {
                         hdhrStatus = ((HdhrClient.NotATuner) e).host + " isn't an HDHomeRun (it answered with a web page). "
                                 + "Set the tuner IP in Settings, or use Find HDHomeRun.";
                     } else {
-                        AppLog.e("Channels", "HDHomeRun load failed; keeping " + lastHdhr.size() + " cached channels", e);
+                        AppLog.problem("Channels", "HDHomeRun load failed; keeping " + lastHdhr.size() + " cached channels", e);
                         hdhrStatus = "Can't reach HDHomeRun (" + e.getClass().getSimpleName()
                                 + "). Retrying automatically, or set the tuner IP in Settings.";
                     }
@@ -183,7 +183,7 @@ public final class ChannelStore {
                             lastTunarr = moved;
                         } else {
                             tunarrFailed = true;
-                            AppLog.e("Channels", "Tunarr load failed (" + tunarrUrl + "); keeping " + lastTunarr.size() + " cached channels", e);
+                            AppLog.problem("Channels", "Tunarr load failed (" + tunarrUrl + "); keeping " + lastTunarr.size() + " cached channels", e);
                             tunarr = lastTunarr;
                         }
                     }
@@ -224,7 +224,7 @@ public final class ChannelStore {
                         iptvFailed = true;
                         List<Channel> cached = lastIptv.get(src.id);
                         if (cached == null) cached = Collections.emptyList();
-                        AppLog.e("Channels", src.name + " playlist failed (" + AppLog.mask(src.url) + "); keeping "
+                        AppLog.problem("Channels", src.name + " playlist failed (" + AppLog.mask(src.url) + "); keeping "
                                 + cached.size() + " cached channels", e);
                         for (Channel c : cached) if (taken.add(c.number)) { merged.add(c); iptvTotal++; }
                         iptvStatus += " · can't load " + src.name + " (retrying)";
@@ -243,7 +243,7 @@ public final class ChannelStore {
                 AppLog.i("Channels", "Loaded " + merged.size() + " channels · " + status
                         + (retryAt > 0 ? " · next retry in " + (retryAt - loadedAt) / 1000 + " s" : ""));
             } catch (Exception e) {
-                AppLog.e("Channels", "No channels from any source", e);
+                AppLog.problem("Channels", "No channels from any source", e);
                 status = "Can't reach HDHomeRun (" + e.getClass().getSimpleName()
                         + "). Retrying automatically, or set the tuner IP in Settings.";
                 loadedAt = System.currentTimeMillis();

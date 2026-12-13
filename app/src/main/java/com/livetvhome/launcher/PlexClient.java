@@ -539,7 +539,7 @@ public final class PlexClient {
                 try (OutputStream o = c.getOutputStream()) { o.write(new byte[0]); }
             }
             int code = c.getResponseCode();
-            if (code < 200 || code >= 300) throw new Exception("Plex HTTP " + code);
+            if (code < 200 || code >= 300) throw new SourceError("Plex HTTP " + code, code);
             InputStream in = c.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];

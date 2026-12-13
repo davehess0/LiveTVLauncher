@@ -978,12 +978,13 @@ public final class PlayerActivity extends Activity {
                 if (vlc != null) return; // VLC has taken over
                 boolean decoderProblem = e.errorCode >= 4000 && e.errorCode < 6000; // decoding / audio output
                 boolean readerCrash = readerCrash(e.errorCode, e.getCause());
+                boolean liveToVlc = !plexMode && liveNeedsVlc(e.errorCode);
                 // Errors it gets past (a retune, VLC) are warnings; only one that ends playback is an
                 // error (and becomes an issue in the error reports).
                 String what = (plexMode ? serverName() + " item " : "Channel " + nums[index] + " " + names[index] + " ")
                         + "error " + e.getErrorCodeName();
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
-                if (recovers(plexMode, decoderProblem, readerCrash, retries,
+                if (recovers(plexMode, decoderProblem || liveToVlc, readerCrash, retries,
                         direct && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW))
                     AppLog.w("Player", what + " · " + cause);
                 else
@@ -1007,7 +1008,7 @@ public final class PlayerActivity extends Activity {
                             + (jelly == null && !dvrMode ? "Press OK to open it in the Plex app, or Back to return." : "Press Back to return."));
                     return;
                 }
-                if (decoderProblem) { switchLiveToVlc(e.getErrorCodeName()); return; }
+                if (liveToVlc) { switchLiveToVlc(e.getErrorCodeName()); return; }
                 if (direct && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     // Paused or rewound past the start of the stream's live window: rejoin at live.
                     player.seekToDefaultPosition();
@@ -1595,15 +1596,18 @@ public final class PlayerActivity extends Activity {
         exiting = true;
         android.view.Display.Mode now = display().getMode();
         boolean modeChanged = startMode != null && now.getModeId() != startMode.getModeId();
-        if (!modeChanged && !playedHdr) { super.finish(); return; }
+        if (!modeChanged && !playedHdr) {
+            handler.removeCallbacksAndMessages(null); // no retune once we're leaving
+            stopVideo();
+            super.finish();
+            return;
+        }
 
         // Black screen, then stop the video (this is what makes the Shield switch back).
         View black = new View(this);
         black.setBackgroundColor(0xFF000000);
         root.addView(black, new FrameLayout.LayoutParams(-1, -1));
-        reportPlex("stopped");
-        releasePlayback();
-        view.setVisibility(View.GONE); // drop the video surface too
+        stopVideo();
         if (frameRateSet) { // let go of our frame-rate mode so the TV switches back
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.preferredDisplayModeId = 0;
@@ -1637,6 +1641,21 @@ public final class PlayerActivity extends Activity {
         };
         dm.registerDisplayListener(displayWait, handler);
         handler.postDelayed(done, modeChanged ? WAIT_MODE_MS : WAIT_HDR_MS); // in case nothing is reported
+    }
+
+    /**
+     * Stops the video and drops its surface before the screen closes. Android tears the video
+     * surface down when the window hides, which is before onStop; freeing it while the decoder is
+     * still drawing into it can freeze the screen for seconds on the Shield (an ANR in its
+     * graphics driver).
+     */
+    private void stopVideo() {
+        if (plexMode) {
+            reportPlex("stopped");
+            if (player != null || vlc != null) plexStartMs = posMs() + 5000;
+        }
+        releasePlayback();
+        view.setVisibility(View.GONE);
     }
 
     // ---- Frame rate ----
@@ -1839,6 +1858,16 @@ public final class PlayerActivity extends Activity {
     static boolean readerCrash(int errorCode, Throwable cause) {
         return (errorCode >= 3000 && errorCode < 4000)
                 || cause instanceof androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException;
+    }
+
+    /**
+     * A live channel the built-in player can't play however often it retunes: a decoder or audio
+     * output problem, or a stream in a format none of its readers recognize (some IPTV streams).
+     * VLC has its own decoders and reads many more formats, so it takes over.
+     */
+    static boolean liveNeedsVlc(int errorCode) {
+        return (errorCode >= 4000 && errorCode < 6000)
+                || errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED;
     }
 
     /**

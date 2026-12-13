@@ -342,7 +342,7 @@ public final class DvrClient {
         }
     }
 
-    public static final class KeyNeeded extends Exception {
+    public static final class KeyNeeded extends SourceError {
         KeyNeeded() { super("The DVR needs its API key (Settings › DVR server › API key)"); }
     }
 
@@ -375,7 +375,7 @@ public final class DvrClient {
             if (code >= 400) {
                 String msg = "DVR answered HTTP " + code;
                 try { msg = new JSONObject(body).optString("error", msg); } catch (Exception ignored) { }
-                throw new Exception(msg);
+                throw new SourceError(msg, code);
             }
             return body;
         } finally {

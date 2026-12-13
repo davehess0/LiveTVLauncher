@@ -270,8 +270,8 @@ public final class JellyfinClient {
                 try (OutputStream o = c.getOutputStream()) { o.write(jsonBody.getBytes("UTF-8")); }
             }
             int code = c.getResponseCode();
-            if (code == 401) throw new Exception(name() + ": wrong username or password, or signed out");
-            if (code < 200 || code >= 300) throw new Exception(name() + " HTTP " + code);
+            if (code == 401) throw new SourceError(name() + ": wrong username or password, or signed out", code);
+            if (code < 200 || code >= 300) throw new SourceError(name() + " HTTP " + code, code);
             if (code == 204) return "";
             InputStream in = c.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream();

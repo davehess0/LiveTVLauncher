@@ -248,7 +248,7 @@ public final class HdhrClient {
     }
 
     /** Something answered at the tuner's address, but with a web page: not an HDHomeRun. */
-    static final class NotATuner extends Exception {
+    static final class NotATuner extends SourceError {
         final String host;
 
         NotATuner(String url) {
@@ -278,7 +278,7 @@ public final class HdhrClient {
         c.setRequestProperty("User-Agent", "LiveTVHome/1.0");
         try {
             int code = c.getResponseCode();
-            if (code != 200) throw new Exception("HTTP " + code + " from " + url);
+            if (code != 200) throw new SourceError("HTTP " + code + " from " + url, code);
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
