@@ -184,7 +184,7 @@ final class Timeshift {
             c.setConnectTimeout(5000);
             c.setReadTimeout(20000); // Tunarr can take several seconds to start transcoding
             int code = c.getResponseCode();
-            if (code != 200) throw new IOException("Tuner said HTTP " + code + (code == 503 ? " (all tuners busy)" : ""));
+            if (code != 200) throw new TunerRefused("Tuner said HTTP " + code + (code == 503 ? " (all tuners busy)" : ""));
             try (InputStream in = c.getInputStream()) {
                 while (!stopped) {
                     int n = in.read(buf);
@@ -214,12 +214,21 @@ final class Timeshift {
         } catch (IOException | RuntimeException e) {
             if (!stopped) {
                 failure = e instanceof IOException ? (IOException) e : new IOException(e);
-                AppLog.e("Timeshift", "Stream stopped after " + written / 1024 + " KB", e);
+                // The tuner busy or refusing, the connection dropping, the stream ending: the source,
+                // not a bug, so a warning. Anything else is still an error.
+                String msg = "Stream stopped after " + written / 1024 + " KB";
+                if (e instanceof TunerRefused) AppLog.w("Timeshift", msg + " · " + e.getMessage());
+                else AppLog.problem("Timeshift", msg, e);
             }
         } finally {
             if (out != null) try { out.close(); } catch (IOException ignored) { }
             stopped = true;
         }
+    }
+
+    /** The tuner answered with an HTTP error (503: all tuners busy) instead of a stream. */
+    private static final class TunerRefused extends IOException {
+        TunerRefused(String message) { super(message); }
     }
 
     /** Drop whole segments from the front once the buffer is over its size limit. */
