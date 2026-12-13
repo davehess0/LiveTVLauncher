@@ -58,10 +58,11 @@ public final class DvrStore {
         }
         if (loading) return;
         loading = true;
-        final DvrClient dvr = client(ctx);
         final Context app = ctx.getApplicationContext();
         io.execute(() -> {
             try {
+                DvrAddress.pick(app, false); // at home or away: which address answers
+                final DvrClient dvr = client(app);
                 List<DvrClient.Recording> list = dvr.recordings();
                 Map<String, DvrClient.Recording> up = new HashMap<>();
                 for (DvrClient.Recording r : list) {

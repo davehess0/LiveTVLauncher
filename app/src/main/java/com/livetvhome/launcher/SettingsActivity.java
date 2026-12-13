@@ -328,15 +328,19 @@ public final class SettingsActivity extends Activity {
                 render();
             });
         });
-        group("DVR server", prefs.dvrUrl().isEmpty() ? "Off" : dvrCount > 0 ? dvrCount + " channels · " + prefs.dvrUrl() : "Not answering · " + prefs.dvrUrl(),
-                prefs.dvrUrl().isEmpty() ? DOT_OFF : dvrCount > 0 ? DOT_OK : DOT_WARN, () -> {
+        String dvrWhere = prefs.dvrUrl() + (DvrAddress.away() ? " (away from home)" : "");
+        group("DVR server", prefs.dvrHomeUrl().isEmpty() ? "Off" : dvrCount > 0 ? dvrCount + " channels · " + dvrWhere : "Not answering · " + dvrWhere,
+                prefs.dvrHomeUrl().isEmpty() ? DOT_OFF : dvrCount > 0 ? DOT_OK : DOT_WARN, () -> {
             row("Find the DVR on the network", "Live TV Home DVR, the recording server for a NAS", v -> findDvr());
-            row("DVR server address", prefs.dvrUrl().isEmpty() ? "Off · click to add" : prefs.dvrUrl(), v -> askDvrUrl());
-            if (!prefs.dvrUrl().isEmpty()) {
+            row("DVR server address", prefs.dvrHomeUrl().isEmpty() ? "Off · click to add" : prefs.dvrHomeUrl(), v -> askDvrUrl());
+            if (!prefs.dvrHomeUrl().isEmpty()) {
+                row("Address away from home", prefs.dvrAwayUrl().isEmpty() ? "None · for watching outside the house" : prefs.dvrAwayUrl(),
+                        v -> askDvrAwayUrl());
                 row("Recordings", "Recorded, scheduled and series", v -> startActivity(new android.content.Intent(this, RecordingsActivity.class)));
                 row("API key", prefs.dvrKey().isEmpty() ? "None (only needed if the server has DVR_API_KEY)" : "Set · click to change", v -> askDvrKey());
                 row("Stop using the DVR", "Go back to reading the tuner directly", v -> {
                     prefs.setDvrUrl("");
+                    prefs.setDvrAwayUrl("");
                     prefs.setDvrKey("");
                     AppLog.i("DVR", "DVR unlinked");
                     ChannelStore.get().refresh(this);
@@ -775,7 +779,7 @@ public final class SettingsActivity extends Activity {
                 if (!searching.isShowing()) return;
                 searching.dismiss();
                 java.util.List<CharSequence> items = new java.util.ArrayList<>();
-                for (String f : found) items.add((f.equals(DvrClient.strip(prefs.dvrUrl())) ? "✓  " : "") + "Live TV Home DVR\n" + f);
+                for (String f : found) items.add((f.equals(DvrClient.strip(prefs.dvrHomeUrl())) ? "✓  " : "") + "Live TV Home DVR\n" + f);
                 items.add("Enter an address…");
                 new AlertDialog.Builder(this)
                         .setTitle(found.isEmpty() ? "No DVR found" : found.size() == 1 ? "Found 1 DVR" : "Found " + found.size() + " DVRs")
@@ -793,7 +797,7 @@ public final class SettingsActivity extends Activity {
     private void askDvrUrl() {
         EditText in = new EditText(this);
         in.setHint("e.g. 192.168.1.20 or http://nas.local:8866 (blank to turn off)");
-        in.setText(prefs.dvrUrl());
+        in.setText(prefs.dvrHomeUrl());
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         new AlertDialog.Builder(this)
                 .setTitle("DVR server")
@@ -803,6 +807,41 @@ public final class SettingsActivity extends Activity {
                     String v = in.getText().toString().trim();
                     if (v.isEmpty()) { prefs.setDvrUrl(""); ChannelStore.get().refresh(this); DvrStore.get().refresh(this); render(); }
                     else useDvr(DvrClient.strip(v));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The DVR's https:// address through the NAS's reverse proxy, used when the home one doesn't answer. */
+    private void askDvrAwayUrl() {
+        EditText in = new EditText(this);
+        in.setHint("e.g. https://dvr.yourname.synology.me (blank for none)");
+        in.setText(prefs.dvrAwayUrl());
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this)
+                .setTitle("DVR away from home")
+                .setMessage("When the address above doesn't answer (you're not at home), Live TV Home uses this one. "
+                        + "Set it up on the NAS first: see \"Watching away from home\" in the DVR's instructions. The server needs an API key for this.")
+                .setView(Ui.dialogBody(in))
+                .setPositiveButton("Save", (d, w) -> {
+                    String v = in.getText().toString().trim();
+                    if (!v.isEmpty() && !v.matches("(?i)^https?://.*")) v = "https://" + v;
+                    final String url = v;
+                    prefs.setDvrAwayUrl(url);
+                    AppLog.i("DVR", url.isEmpty() ? "No away-from-home DVR address" : "DVR away-from-home address set: " + url);
+                    if (url.isEmpty()) { ChannelStore.get().refresh(this); DvrStore.get().refresh(this); render(); return; }
+                    net.execute(() -> {
+                        DvrClient c = new DvrClient(url, prefs.dvrKey());
+                        boolean ok = c.answers(), key = !ok && c.needsKey();
+                        ui.post(() -> {
+                            Toast.makeText(this, ok ? "The DVR answers at " + DvrClient.strip(url)
+                                    : key ? "It answers, but needs the DVR's API key" : "Saved, but nothing answers there yet", Toast.LENGTH_LONG).show();
+                            ChannelStore.get().refresh(this);
+                            DvrStore.get().refresh(this);
+                            render();
+                            if (key) askDvrKey();
+                        });
+                    });
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

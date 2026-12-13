@@ -33,15 +33,55 @@ public final class DvrClient {
         s = s == null ? "" : s.trim();
         if (!s.isEmpty() && !s.matches("(?i)^https?://.*")) s = "http://" + s;
         while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        // An address without a port is the DVR's own port.
-        if (!s.isEmpty() && Uri.parse(s).getPort() < 0) s = s + ":" + PORT;
+        // An http:// address without a port is the DVR's own port. An https:// one is a reverse
+        // proxy's (port 443), the address for away from home.
+        if (!s.isEmpty() && !s.regionMatches(true, 0, "https:", 0, 6) && Uri.parse(s).getPort() < 0) s = s + ":" + PORT;
         return s;
     }
 
     public String base() { return base; }
 
-    /** "?key=…" for links a player opens itself (it can't send a header). */
-    private String keyParam() { return key.isEmpty() ? "" : "?key=" + Uri.encode(key); }
+    /**
+     * For a link a player opens itself (it can't send a header): "?t=…", a signature for that path
+     * alone that expires in a week, from a DVR that takes them; "?key=…" from an older one.
+     */
+    private String auth(String path) {
+        if (key.isEmpty()) return "";
+        if (!DvrAddress.signed(base)) return "?key=" + Uri.encode(key);
+        return "?t=" + Uri.encode(sign(key, path, System.currentTimeMillis() / 1000L + 7 * 24 * 3600));
+    }
+
+    /** The DVR's signed link (remote.go signPath): expiry, and an HMAC-SHA256 of path and expiry under the key. */
+    static String sign(String key, String path, long exp) {
+        try {
+            javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256");
+            m.init(new javax.crypto.spec.SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
+            byte[] h = m.doFinal((path + "\n" + exp).getBytes("UTF-8"));
+            byte[] cut = java.util.Arrays.copyOf(h, 18);
+            return exp + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(cut);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Where a channel plays. HLS channels (most IPTV): the provider's playlist through the DVR, so
+     * the player streams it as HLS, as it does a playlist it reads itself (away from home too: the
+     * video then comes from the provider, not the home's upload). Others: the DVR's continuous
+     * stream, or away from home a small one (720p H.264) made for the trip.
+     */
+    String liveUrl(String id, boolean hls) {
+        if (hls) {
+            String path = "/live/" + id + ".m3u8";
+            return base + "/live/" + Uri.encode(id) + ".m3u8" + auth(path);
+        }
+        if (DvrAddress.small(base)) {
+            String path = "/small/live/" + id + ".m3u8";
+            String a = auth(path);
+            return base + "/small/live/" + Uri.encode(id) + ".m3u8" + (a.isEmpty() ? "?" : a + "&") + "c=" + Uri.encode(DvrAddress.device);
+        }
+        return base + "/live/" + Uri.encode(id) + auth("/live/" + id);
+    }
 
     // ---- live TV ----
 
@@ -67,7 +107,7 @@ public final class DvrClient {
             ch.logoUrl = logo.isEmpty() ? null : logo;
             // HLS channels (most IPTV): the provider's playlist through the DVR, so the player streams it
             // as HLS, the same way it does a playlist it reads itself. Others: the DVR's continuous stream.
-            ch.streamUrl = base + "/live/" + Uri.encode(ch.dvrId) + (c.optBoolean("hls") ? ".m3u8" : "") + keyParam();
+            ch.streamUrl = liveUrl(ch.dvrId, c.optBoolean("hls"));
             JSONArray airs = row.optJSONArray("airings");
             for (int j = 0; airs != null && j < airs.length(); j++) {
                 JSONObject a = airs.getJSONObject(j);
@@ -208,7 +248,7 @@ public final class DvrClient {
     }
 
     public String streamUrl(String recordingId) {
-        return base + "/api/recordings/" + Uri.encode(recordingId) + "/stream" + keyParam();
+        return base + "/api/recordings/" + Uri.encode(recordingId) + "/stream" + auth("/api/recordings/" + recordingId + "/stream");
     }
 
     /** Record the airing on a channel at a time. */
@@ -294,6 +334,16 @@ public final class DvrClient {
     // ---- finding the server ----
 
     /** True if a Live TV Home DVR answers at this address (and accepts the key). */
+    /** The server's /api/status, or null if it doesn't answer (within connectMs) or turns us away. */
+    JSONObject status(int connectMs) {
+        try {
+            JSONObject o = new JSONObject(request("GET", "/api/status", null, connectMs));
+            return NAME.equals(o.optString("name")) ? o : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public boolean answers() {
         try {
             return NAME.equals(new JSONObject(request("GET", "/api/status", null)).optString("name"));
@@ -349,9 +399,13 @@ public final class DvrClient {
     // ---- http ----
 
     private String request(String method, String path, String json) throws Exception {
+        return request(method, path, json, 4000);
+    }
+
+    private String request(String method, String path, String json, int connectMs) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
         c.setRequestMethod(method);
-        c.setConnectTimeout(4000);
+        c.setConnectTimeout(connectMs);
         c.setReadTimeout(20000);
         c.setRequestProperty("Accept", "application/json");
         if (!key.isEmpty()) c.setRequestProperty("X-Api-Key", key);

@@ -266,11 +266,26 @@ public final class Prefs {
     public long updateStartedAt() { return sp.getLong("updateStartedAt", 0); }
     public void setUpdateStartedAt(long t) { sp.edit().putLong("updateStartedAt", t).commit(); }
 
-    public String dvrUrl() { return sp.getString("dvrUrl", ""); }
-    public void setDvrUrl(String v) { sp.edit().putString("dvrUrl", v == null ? "" : v.trim()).apply(); }
+    /** The DVR address in use: the home one, or the away-from-home one when that's what answers (DvrAddress). */
+    public String dvrUrl() { return DvrAddress.current(dvrHomeUrl(), dvrAwayUrl()); }
+    /** The address set for home (the NAS on the home network). */
+    public String dvrHomeUrl() { return sp.getString("dvrUrl", ""); }
+    public void setDvrUrl(String v) { sp.edit().putString("dvrUrl", v == null ? "" : v.trim()).apply(); DvrAddress.reset(); }
+    /** Its address from outside the home, e.g. https://dvr.yourname.synology.me ("" = none). */
+    public String dvrAwayUrl() { return sp.getString("dvrAwayUrl", ""); }
+    public void setDvrAwayUrl(String v) { sp.edit().putString("dvrAwayUrl", v == null ? "" : v.trim()).apply(); DvrAddress.reset(); }
+    /** A random name for this device, sent with its small streams (made once). */
+    public String dvrDeviceId() {
+        String id = sp.getString("dvrDeviceId", "");
+        if (id.isEmpty()) {
+            id = Long.toString(new java.security.SecureRandom().nextLong() & Long.MAX_VALUE, 36);
+            sp.edit().putString("dvrDeviceId", id).apply();
+        }
+        return id;
+    }
     /** Its API key, if it was set up with one (DVR_API_KEY). */
     public String dvrKey() { return sp.getString("dvrKey", ""); }
-    public void setDvrKey(String v) { sp.edit().putString("dvrKey", v == null ? "" : v.trim()).apply(); }
+    public void setDvrKey(String v) { sp.edit().putString("dvrKey", v == null ? "" : v.trim()).apply(); DvrAddress.reset(); }
     public String plexUserToken() { return sp.getString("plexUserToken", ""); }
     public void setPlexUserToken(String v) { sp.edit().putString("plexUserToken", v == null ? "" : v.trim()).apply(); }
     /** Rows from Plex Discover (trending movies and shows, your Plex Watchlist) on the home screen. */

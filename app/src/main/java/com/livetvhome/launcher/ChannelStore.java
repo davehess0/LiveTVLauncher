@@ -114,7 +114,7 @@ public final class ChannelStore {
         loading = true;
         final Prefs prefs = new Prefs(ctx);
         final String ip = prefs.tunerIp();
-        final String dvrUrl = prefs.dvrUrl(), dvrKey = prefs.dvrKey();
+        final String dvrKey = prefs.dvrKey();
         final String tunarrUrl = prefs.tunarrUrl();
         final List<Prefs.IptvSource> iptvSources = prefs.iptvSources();
         final java.util.Set<String> iptvFavs = prefs.iptvFavorites();
@@ -128,6 +128,9 @@ public final class ChannelStore {
                 // TVs share its tuners. If it doesn't answer, the tuner is used directly, as without one.
                 List<Channel> fromDvr = null;
                 boolean dvrFailed = false;
+                // At home, or away (its away-from-home address)? Decides how channels play, too.
+                DvrAddress.pick(ctx, false);
+                final String dvrUrl = prefs.dvrUrl();
                 if (!dvrUrl.isEmpty()) {
                     try {
                         fromDvr = new DvrClient(dvrUrl, dvrKey).channels();
