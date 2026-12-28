@@ -1359,7 +1359,8 @@ public final class PlayerActivity extends Activity {
      */
     private void checkProfile7(int dvProfile) {
         String mode = prefs.dvProfile7Mode();
-        if (dvProfile != 7 || !Prefs.DV7_AUTO.equals(mode)) return;
+        // Only the Shield needs to know (elsewhere both kinds are converted to 8.1 the same way).
+        if (dvProfile != 7 || !Prefs.DV7_AUTO.equals(mode) || !IS_SHIELD) return;
         String key = mediaKind + ":" + plexKey;
         String known = prefs.dvElKind(key);
         if (!known.isEmpty()) {
@@ -1438,6 +1439,54 @@ public final class PlayerActivity extends Activity {
 
         /** Times the Dolby Vision decoder has been configured for this title (1st: as profile 7, then as 8.1). */
         private int dvConfigAttempt;
+        /** The decoder being opened (set just before getMediaFormat). */
+        private androidx.media3.exoplayer.mediacodec.MediaCodecInfo openingCodec;
+        /** Profile 7 on a profile 8 Dolby Vision decoder: every frame is converted to 8.1 on its way in. */
+        private boolean convertP7;
+        /** Profile 7 on a plain HEVC decoder (base layer): the EL and RPU are taken out of every frame. */
+        private boolean stripP7;
+        private DvP7To81.Stats p7Stats = new DvP7To81.Stats();
+        private boolean loggedP7Stats, loggedP7Failure;
+
+        @Override protected androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Configuration getMediaCodecConfiguration(
+                androidx.media3.exoplayer.mediacodec.MediaCodecInfo codecInfo, androidx.media3.common.Format format,
+                android.media.MediaCrypto crypto, float codecOperatingRate) {
+            openingCodec = codecInfo;
+            return super.getMediaCodecConfiguration(codecInfo, format, crypto, codecOperatingRate);
+        }
+
+        /**
+         * Off the Shield: rewrite profile 7 frames before the decoder sees them (see DvP7To81). The buffer is
+         * the decoder's own input buffer, filled and about to be queued; its limit is the size queued.
+         */
+        @Override protected void onQueueInputBuffer(androidx.media3.decoder.DecoderInputBuffer buffer)
+                throws androidx.media3.exoplayer.ExoPlaybackException {
+            super.onQueueInputBuffer(buffer);
+            if ((!convertP7 && !stripP7) || buffer.data == null || buffer.isEncrypted()) return;
+            java.nio.ByteBuffer data = buffer.data;
+            int len = data.limit();
+            byte[] in = new byte[len];
+            data.duplicate().get(in, 0, len);
+            byte[] out = DvP7To81.convertAccessUnit(in, len, stripP7, p7Stats);
+            if (out != null && out.length <= data.capacity()) {
+                data.clear();
+                data.put(out);
+                data.flip();
+            }
+            if (p7Stats.firstFailure != null && !loggedP7Failure) {
+                loggedP7Failure = true;
+                AppLog.w("Player", "Dolby Vision profile 7 · couldn't convert an RPU to 8.1 (" + p7Stats.firstFailure
+                        + ") · passing it on unchanged");
+            }
+            if (!loggedP7Stats && p7Stats.frames >= 240) {
+                loggedP7Stats = true;
+                AppLog.i("Player", "Dolby Vision profile 7 → " + (stripP7 ? "HDR10 base layer" : "8.1")
+                        + " · first " + p7Stats.frames + " frames: " + p7Stats.rpusConverted + " RPUs converted, "
+                        + p7Stats.rpusFailed + " not" + (stripP7 ? "" : " (" + p7Stats.felRpus + " FEL, curves set to no-op)")
+                        + ", " + p7Stats.elNalsDropped + " EL pieces dropped ("
+                        + p7Stats.elBytesDropped / Math.max(1, p7Stats.frames) + " bytes a frame)");
+            }
+        }
 
         // Profile 7: ExoPlayer refuses it outright (the Shield's DV decoder only lists P4/P5/P8/P9, and
         // ExoPlayer won't let an HEVC decoder take a P7 base layer). The Shield's decoder plays P7 for
@@ -1462,8 +1511,9 @@ public final class PlayerActivity extends Activity {
             }
             boolean tvNoDv = !tvDolbyVision && hasHevcBase(format);
             String dv7 = prefs.dvProfile7Mode();
+            // FEL discs only need HDR10 on the Shield (they flicker there); elsewhere they're converted to 8.1.
             boolean p7Hdr10 = isDvProfile7(format)
-                    && (Prefs.DV7_HDR10.equals(dv7) || (Prefs.DV7_AUTO.equals(dv7) && p7Fel));
+                    && (Prefs.DV7_HDR10.equals(dv7) || (Prefs.DV7_AUTO.equals(dv7) && p7Fel && IS_SHIELD));
             if ((dvBaseLayerOnly || tvNoDv || p7Hdr10) && !base.isEmpty()) {
                 if (!dvBaseLayerOnly && !loggedTvDvFallback) {
                     loggedTvDvFallback = true;
@@ -1481,8 +1531,9 @@ public final class PlayerActivity extends Activity {
                         + "trying the Dolby Vision decoder anyway (colors may look wrong)");
             }
             dvConfigAttempt = 0;
-            // Profile 7: offer each DV decoder twice, first configured as profile 7, then as 8.1.
-            if (isDvProfile7(format)) {
+            // Profile 7 on the Shield: offer each DV decoder twice, first configured as profile 7, then as 8.1.
+            // Elsewhere each is offered once: natively if it lists profile 7, else as 8.1 with conversion.
+            if (isDvProfile7(format) && IS_SHIELD) {
                 List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> twice = new java.util.ArrayList<>();
                 for (androidx.media3.exoplayer.mediacodec.MediaCodecInfo i : dv) { twice.add(i); twice.add(i); }
                 dv = twice;
@@ -1499,8 +1550,32 @@ public final class PlayerActivity extends Activity {
                     && androidx.media3.common.MimeTypes.VIDEO_H265.equals(codecMimeType))
                 mf.setInteger(android.media.MediaFormat.KEY_PROFILE,
                         android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10);
-            // Profile 7 on the Dolby Vision decoder: as profile 7 first; if that's refused, as 8.1.
-            if (isDvProfile7(format) && androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION.equals(codecMimeType)) {
+            convertP7 = false;
+            stripP7 = false;
+            p7Stats = new DvP7To81.Stats();
+            loggedP7Stats = false;
+            loggedP7Failure = false;
+            boolean p7 = isDvProfile7(format);
+            if (p7 && !IS_SHIELD && androidx.media3.common.MimeTypes.VIDEO_H265.equals(codecMimeType)) {
+                // Base layer on a plain HEVC decoder: some choke on the EL and RPU NALs, so take them out.
+                stripP7 = true;
+                AppLog.i("Player", "Dolby Vision profile 7 · playing the HDR10 base layer on " + codecName(openingCodec)
+                        + " (enhancement layer and Dolby Vision metadata removed)");
+            } else if (p7 && !IS_SHIELD && androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION.equals(codecMimeType)) {
+                if (listsProfile7(openingCodec)) {
+                    AppLog.i("Player", "Dolby Vision profile 7 · " + codecName(openingCodec) + " handles profile 7 itself");
+                } else {
+                    // A profile 8 decoder (Google TV, Fire TV, ...): it gets profile 8.1, converted frame by frame.
+                    convertP7 = true;
+                    mf.setInteger(android.media.MediaFormat.KEY_PROFILE,
+                            android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt);
+                    AppLog.i("Player", "Dolby Vision profile 7 · converting to profile 8.1 for " + codecName(openingCodec)
+                            + " (the TV gets Dolby Vision from the HDR10 base layer and the scene metadata; "
+                            + "the enhancement layer is dropped, as Kodi does)");
+                }
+            }
+            // Profile 7 on the Shield's Dolby Vision decoder: as profile 7 first; if that's refused, as 8.1.
+            else if (p7 && androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION.equals(codecMimeType)) {
                 int attempt = dvConfigAttempt++;
                 if (attempt > 0) mf.setInteger(android.media.MediaFormat.KEY_PROFILE,
                         android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt);
@@ -1509,6 +1584,24 @@ public final class PlayerActivity extends Activity {
             }
             return mf;
         }
+    }
+
+    /**
+     * The Shield's Dolby Vision decoder takes profile 7 as it is (ignoring the enhancement layer). Other
+     * devices' decoders only take profile 8, so there profile 7 is converted to 8.1 (DvP7To81).
+     */
+    static final boolean IS_SHIELD = "NVIDIA".equalsIgnoreCase(android.os.Build.MANUFACTURER);
+
+    private static String codecName(androidx.media3.exoplayer.mediacodec.MediaCodecInfo i) {
+        return i == null ? "the decoder" : i.name;
+    }
+
+    /** The decoder says it handles Dolby Vision profile 7 (dual layer) itself. */
+    private static boolean listsProfile7(androidx.media3.exoplayer.mediacodec.MediaCodecInfo i) {
+        if (i == null) return false;
+        for (android.media.MediaCodecInfo.CodecProfileLevel pl : i.getProfileLevels())
+            if (pl.profile == android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb) return true;
+        return false;
     }
 
     private static boolean isDvProfile7(androidx.media3.common.Format f) {
@@ -2332,13 +2425,25 @@ public final class PlayerActivity extends Activity {
         AppLog.i("Player", "Back to one screen: " + nums[index]);
     }
 
-    /** Only the screen with the sound plays audio. */
+    /**
+     * Only the screen with the sound plays audio. The quiet one has its audio track switched off, not
+     * just turned down: volume 0 doesn't silence an AC3 / E-AC3 bitstream sent to the TV or receiver, and
+     * a second audio output (even a silent one) fights the main screen's for the audio device.
+     */
     private void applyAudio() {
         boolean mainSound = !multi() || !secondActive;
-        if (player != null) player.setVolume(mainSound ? 1f : 0f);
-        if (vlc != null) vlc.setMuted(!mainSound);
-        if (second != null) second.setVolume(secondActive ? 1f : 0f);
-        if (secondVlc != null) secondVlc.setMuted(!secondActive);
+        setExoAudio(player, mainSound);
+        if (vlc != null) vlc.setAudioOn(mainSound);
+        setExoAudio(second, multi() && secondActive);
+        if (secondVlc != null) secondVlc.setAudioOn(secondActive);
+    }
+
+    private static void setExoAudio(ExoPlayer p, boolean on) {
+        if (p == null) return;
+        p.setVolume(on ? 1f : 0f);
+        androidx.media3.common.TrackSelectionParameters cur = p.getTrackSelectionParameters();
+        if (cur.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO) != on) return; // already as wanted
+        p.setTrackSelectionParameters(cur.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !on).build());
     }
 
     /** Places the two screens (side by side, or picture in picture) and marks the one with the sound. */

@@ -1,6 +1,7 @@
 <resources>
     <!-- Pop-ups on a TV: big buttons for the remote, read from across the room. -->
-    <fraction name="dialog_min_width_major">42%</fraction>
+    <!-- Wide enough for three buttons side by side (3 x 120dp, plus gaps, padding and margins). -->
+    <fraction name="dialog_min_width_major">54%</fraction>
     <fraction name="dialog_min_width_minor">60%</fraction>
     <!-- TVs can crop the picture's edges (overscan): keep pop-ups well inside. -->
     <dimen name="dialog_margin_side">32dp</dimen>
@@ -8,9 +9,9 @@
     <dimen name="dialog_bar_padding">16dp</dimen>
     <dimen name="dialog_bar_gap_above">28dp</dimen> <!-- room below a pop-up's message, before the lighter button area -->
     <dimen name="dialog_button_text">17sp</dimen>
-    <dimen name="dialog_button_height">52dp</dimen>
+    <dimen name="dialog_button_height">60dp</dimen> <!-- 52dp drawn, plus the inset above and below -->
     <dimen name="dialog_button_min_width">120dp</dimen>
     <dimen name="dialog_button_padding">24dp</dimen>
     <dimen name="dialog_button_gap">10dp</dimen>
-    <dimen name="dialog_button_inset">0dp</dimen>
+    <dimen name="dialog_button_inset">4dp</dimen> <!-- keeps buttons apart when long labels make Android stack them -->
 </resources>

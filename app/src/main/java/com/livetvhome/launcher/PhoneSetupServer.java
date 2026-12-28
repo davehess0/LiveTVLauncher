@@ -271,6 +271,11 @@ final class PhoneSetupServer {
                     changed(true);
                     return "Removed " + esc(src.name) + ". Channels are reloading on the TV.";
                 }
+                if (Apps.isRestrictedProfile(app)) {
+                    // No new playlists here; a source it has keeps its own (name and guide can change).
+                    if (src == null) return "IPTV sources can't be added in a restricted profile.";
+                    url = src.url;
+                }
                 if (url.isEmpty()) return "Enter the playlist link.";
                 if (src == null) {
                     src = new Prefs.IptvSource();
@@ -449,6 +454,7 @@ final class PhoneSetupServer {
          .append("<button>Save</button></form>");
 
         // IPTV: one form per source, then one to add another.
+        boolean iptvLocked = Apps.isRestrictedProfile(app);
         b.append("<h2>IPTV</h2>");
         for (Prefs.IptvSource s : prefs.iptvSources()) {
             b.append("<form method=post action='/iptv'><input type=hidden name=k value='").append(k).append("'>")
@@ -456,11 +462,12 @@ final class PhoneSetupServer {
              .append("<p><b>").append(esc(s.name)).append("</b> <span class=dim>")
              .append(ChannelStore.get().iptvCount(s.id)).append(" channels</span></p>")
              .append(field("Name", "name", s.name, "e.g. Sports"))
-             .append(field("Playlist (M3U)", "url", s.url, "e.g. http://provider.example/get.php?username=…&type=m3u_plus"))
+             .append(iptvLocked ? "" : field("Playlist (M3U)", "url", s.url, "e.g. http://provider.example/get.php?username=…&type=m3u_plus"))
              .append(field("Guide (XMLTV)", "guide", s.guide, "blank = use the playlist's own guide, if any"))
              .append("<button>Save</button><button class=secondary name=remove value=1>Remove</button></form>");
         }
-        b.append("<form method=post action='/iptv'><input type=hidden name=k value='").append(k).append("'>")
+        if (iptvLocked) b.append("<p class=dim>IPTV sources can't be added, or their playlist changed, in a restricted profile.</p>");
+        else b.append("<form method=post action='/iptv'><input type=hidden name=k value='").append(k).append("'>")
          .append("<p><b>Add an IPTV source</b></p>")
          .append(field("Name", "name", "", "e.g. Sports"))
          .append(field("Playlist (M3U)", "url", "", "e.g. http://provider.example/get.php?username=…&type=m3u_plus"))

@@ -108,7 +108,7 @@ public final class LauncherActivity extends Activity implements ChannelStore.Lis
         TextView body = Ui.text(this, 17, Ui.TEXT, false);
         body.setSingleLine(false);
         body.setText((a.headline.isEmpty() ? a.event : a.headline) + "\n\n" + a.area);
-        body.setPadding(0, Ui.dp(this, 14), 0, 0);
+        body.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 16)); // room before the buttons
         box.addView(body);
         alertDialog = new android.app.AlertDialog.Builder(this)
                 .setTitle("⚠  " + a.event)

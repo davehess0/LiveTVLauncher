@@ -50,7 +50,10 @@ final class VlcEngine {
                 case MediaPlayer.Event.Buffering: l.onBuffering(e.getBuffering() < 100f); break;
                 case MediaPlayer.Event.EncounteredError: l.onError("VLC could not play this stream"); break;
                 case MediaPlayer.Event.EndReached: l.onEnded(); break;
-                case MediaPlayer.Event.ESAdded: applySubtitles(); break; // captions can appear once playing
+                case MediaPlayer.Event.ESAdded: // captions / audio tracks can appear once playing
+                    applySubtitles();
+                    if (!audioOn) setAudioOn(false); // VLC picks an audio track for itself when one appears
+                    break;
                 default: break;
             }
         });
@@ -105,6 +108,24 @@ final class VlcEngine {
 
     /** Silence (for previews). */
     void setMuted(boolean muted) { mp.setVolume(muted ? 0 : 100); }
+
+    private boolean audioOn = true;
+
+    /**
+     * Audio track on, or off entirely (for the quiet screen in two-screen mode), so it doesn't hold an
+     * audio output of its own next to the main screen's. Tracks appear once playing: call it again then.
+     */
+    void setAudioOn(boolean on) {
+        audioOn = on;
+        mp.setVolume(on ? 100 : 0);
+        try {
+            if (!on) { if (mp.getAudioTrack() != -1) mp.setAudioTrack(-1); return; }
+            if (mp.getAudioTrack() != -1) return;
+            MediaPlayer.TrackDescription[] t = mp.getAudioTracks();
+            if (t == null) return;
+            for (MediaPlayer.TrackDescription d : t) if (d.id != -1) { mp.setAudioTrack(d.id); return; }
+        } catch (Exception ignored) { }
+    }
 
     boolean wantPlay() { return wantPlay; }
     void setWantPlay(boolean play) {

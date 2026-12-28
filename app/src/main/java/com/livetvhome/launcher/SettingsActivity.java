@@ -362,7 +362,8 @@ public final class SettingsActivity extends Activity {
                 int n = ChannelStore.get().iptvCount(src.id);
                 row(src.name, n + " channels · " + shortUrl(src.url), v -> iptvSourceMenu(src.id));
             }
-            row("Add IPTV source", iptvSources.isEmpty() ? "An M3U playlist (and its guide)" : "Another playlist (and its guide)",
+            if (isRestrictedProfile()) row("Add IPTV source", "Not available in a restricted profile", v -> iptvLocked());
+            else row("Add IPTV source", iptvSources.isEmpty() ? "An M3U playlist (and its guide)" : "Another playlist (and its guide)",
                     v -> addIptvSource());
         });
         group("Plex", prefs.plexToken().isEmpty() ? "Not connected" : "Connected",
@@ -996,7 +997,9 @@ public final class SettingsActivity extends Activity {
                         default:
                             new AlertDialog.Builder(this)
                                     .setTitle("Remove " + s.name + "?")
-                                    .setMessage("Its channels leave the channel list. (Favorites are kept, in case you add it back.)")
+                                    .setMessage(isRestrictedProfile()
+                                            ? "Its channels leave the channel list. It can't be added back in a restricted profile."
+                                            : "Its channels leave the channel list. (Favorites are kept, in case you add it back.)")
                                     .setPositiveButton("Remove", (d2, w) -> {
                                         AppLog.i("Channels", "IPTV source removed: " + s.name);
                                         saveIptvSource(s, true);
@@ -1009,8 +1012,18 @@ public final class SettingsActivity extends Activity {
                 .show();
     }
 
+    /** A restricted profile can't add playlists, or point a source it has at another one. */
+    private void iptvLocked() {
+        new AlertDialog.Builder(this)
+                .setTitle("Restricted profile")
+                .setMessage("IPTV sources can't be added, or their playlist changed, in a restricted profile.")
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
     /** A new source: its name and playlist (the guide can be set after). */
     private void addIptvSource() {
+        if (isRestrictedProfile()) { iptvLocked(); return; }
         int count = prefs.iptvSources().size();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1048,6 +1061,7 @@ public final class SettingsActivity extends Activity {
     /** Edit one text setting of a source: "name", "url" (playlist) or "guide". */
     private void askIptvText(Prefs.IptvSource s, String field) {
         boolean guide = field.equals("guide"), isName = field.equals("name");
+        if (!guide && !isName && isRestrictedProfile()) { iptvLocked(); return; }
         EditText in = new EditText(this);
         in.setHint(isName ? "e.g. Sports" : guide ? "e.g. http://example.com/epg.xml.gz (blank = from the playlist)"
                 : "e.g. http://example.com/playlist.m3u");
