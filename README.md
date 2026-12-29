@@ -49,6 +49,15 @@ Press **Save**, and the TV reloads its channels right away.
 - The QR code holds a random key that changes every time, so other devices on your network can't change settings. Settings PIN, if set, still guards the Settings screen where the code appears.
 - If scanning doesn't work, type the address shown next to the code into the phone's browser.
 
+## Phone remote
+
+Use your phone as the remote: go to ⚙ Settings → Sources → **Phone remote** and scan the QR code. The page has the arrows and OK (hold OK for the menu), Back, Home, Guide, volume, channels, pause and rewind, CC, and a number pad. Choose **Add to Home Screen** in the phone's browser to keep it as an app with its own icon. (It isn't a full installable PWA: browsers require HTTPS for that, and the TV serves plain HTTP on your network.)
+
+- Like the setup page, the TV serves it on your home network (port 8766; other Android profiles use a different one). It stays on after you close the QR code, until you choose **Turn off**.
+- The link holds a random key that only presses buttons; it can't open the setup page. **New code** replaces it, so phones that had the old link stop working.
+- If the TV's address changes, scan the code again. Reserving its address in your router avoids that.
+- **In other apps** (Netflix, Plex…), Android doesn't let an app press keys. With the Home button service on in the TV's Accessibility settings, Home, Back and Sleep work there, and from Android 13 the arrows and OK too. It can't wake a sleeping TV.
+
 ## Security cameras (Eufy and other RTSP cameras)
 
 Add cameras in ⚙ Settings → **Cameras** → **Add camera**: give each one a name and its stream address. Once you have at least one, a **Cameras** button appears on every layout.
@@ -337,6 +346,7 @@ app/src/main/java/com/livetvhome/launcher/
   Weather            Current conditions for the clock (Open-Meteo)
   WeatherActivity    Hourly + 10-day forecast + radar loop with pan / zoom (NWS radar via IEM, Esri map)
   PhoneSetupServer   "Set up from your phone" web page + QR code
+  RemoteServer / RemoteKeys  "Phone remote" web page (res/raw/remote.html) and pressing its buttons
   CamerasActivity    RTSP security-camera grid / full screen
   AppLog / App       Daily log files (3 days, 1 MB/day) + crash logging
   PlexClient         plex.tv link sign-in, server discovery, On Deck / Recently Added, progress reporting

@@ -359,6 +359,16 @@ public final class Prefs {
     public String githubToken() { return sp.getString("githubToken", ""); }
     public void setGithubToken(String v) { sp.edit().putString("githubToken", v == null ? "" : v.trim()).apply(); }
 
+    /** Phone remote (RemoteServer): on or off, and the key in its address, made the first time it's needed. */
+    public boolean phoneRemote() { return sp.getBoolean("phoneRemote", false); }
+    public void setPhoneRemote(boolean v) { sp.edit().putBoolean("phoneRemote", v).apply(); }
+    public synchronized String remoteKey() {
+        String k = sp.getString("remoteKey", "");
+        if (k.isEmpty()) { newRemoteKey(); k = sp.getString("remoteKey", ""); }
+        return k;
+    }
+    public void newRemoteKey() { sp.edit().putString("remoteKey", PhoneSetupServer.newKey()).apply(); }
+
     /** Optional PIN that guards the launcher's own Settings screen. Empty = no PIN. */
     public String pin() { return sp.getString("pin", ""); }
     public void setPin(String v) { sp.edit().putString("pin", v == null ? "" : v).apply(); }

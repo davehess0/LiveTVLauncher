@@ -12,6 +12,7 @@ public final class App extends Application {
         Usage.init(this);
         Usage.daily();
         Ui.applyTheme(new Prefs(this).theme());
+        RemoteServer.sync(this); // the phone remote, if it's on
         Reminders.scheduleAll(this); // alarms don't survive a restart or an app update
     }
 }

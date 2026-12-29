@@ -47,9 +47,14 @@ final class PhoneSetupServer {
         app = ctx.getApplicationContext();
         prefs = new Prefs(app);
         this.onChanged = onChanged;
+        key = newKey();
+    }
+
+    /** A random key for a page's address. */
+    static String newKey() {
         byte[] b = new byte[9];
         new SecureRandom().nextBytes(b);
-        key = android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+        return android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
     }
 
     /** Starts listening (port 8765, or any free port if that's taken). Returns the page URL, or null if offline. */
@@ -151,7 +156,7 @@ final class PhoneSetupServer {
     }
 
     /** One header line (bytes up to "\n", without "\r\n"), or null at the end of the stream. */
-    private static String readLine(InputStream in) throws IOException {
+    static String readLine(InputStream in) throws IOException {
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
         int c;
         while ((c = in.read()) >= 0 && c != '\n') {
@@ -200,16 +205,19 @@ final class PhoneSetupServer {
         }
     }
 
-    private static void send(OutputStream out, int code, String type, String body) throws IOException {
-        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+    static void send(OutputStream out, int code, String type, String body) throws IOException {
+        send(out, code, type + "; charset=utf-8", body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void send(OutputStream out, int code, String type, byte[] b) throws IOException {
         String status = code == 200 ? "OK" : code == 403 ? "Forbidden" : "Not Found";
-        out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "; charset=utf-8\r\nContent-Length: " + b.length
+        out.write(("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length
                 + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         out.write(b);
         out.flush();
     }
 
-    private static Map<String, String> parseForm(String s) {
+    static Map<String, String> parseForm(String s) {
         Map<String, String> m = new HashMap<>();
         for (String pair : s.split("&")) {
             if (pair.isEmpty()) continue;
@@ -538,7 +546,7 @@ final class PhoneSetupServer {
                 + "\" autocapitalize=off autocorrect=off spellcheck=false inputmode=url></label>";
     }
 
-    private static String page(String title, String body) {
+    static String page(String title, String body) {
         return "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 + "<title>" + esc(title) + "</title><style>"
                 + "body{font-family:system-ui,-apple-system,Roboto,sans-serif;background:#0a0a0c;color:#f2f2f7;margin:0;padding:20px 16px 40px;max-width:560px;margin:auto}"

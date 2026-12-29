@@ -308,6 +308,7 @@ public final class SettingsActivity extends Activity {
     private void renderSources() {
         heading(SOURCES, "Live TV and media servers");
         row("Set up from your phone", "Scan a QR code to enter addresses on your phone", v -> showPhoneSetup());
+        row("Phone remote", prefs.phoneRemote() ? "On · select for the QR code" : "Off · use your phone as the remote", v -> showPhoneRemote());
 
         int hdhrN = 0, tunarrN = 0, iptvCount = 0, dvrN = 0;
         for (Channel c : ChannelStore.get().all()) {
@@ -595,6 +596,41 @@ public final class SettingsActivity extends Activity {
         if (d.getWindow() != null) d.getWindow().setLayout(Ui.dp(this, 900), -2);
         // Close by itself after 15 minutes so the page doesn't stay open forever.
         ui.postDelayed(() -> { if (d.isShowing()) d.dismiss(); }, 15 * 60_000L);
+    }
+
+    /** QR code + address of the phone remote. Opening this switches it on; it stays on after Done. */
+    private void showPhoneRemote() {
+        prefs.setPhoneRemote(true);
+        RemoteServer.sync(this);
+        render();
+        String url = RemoteServer.url();
+        if (url == null) {
+            Toast.makeText(this, "This device isn't on a home network (Wi-Fi or Ethernet) right now.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(this, 24);
+        box.setPadding(p, p, p, p);
+        android.widget.ImageView qr = new android.widget.ImageView(this);
+        qr.setImageBitmap(PhoneSetupServer.qr(url, Ui.dp(this, 260)));
+        box.addView(qr, new LinearLayout.LayoutParams(Ui.dp(this, 260), Ui.dp(this, 260)));
+        TextView t = Ui.text(this, 16, Ui.TEXT, false);
+        t.setSingleLine(false);
+        t.setPadding(Ui.dp(this, 28), 0, 0, 0);
+        t.setText("Scan with your phone's camera to use the phone as a remote. Add the page to your phone's home screen to keep it.\n\n"
+                + "Your phone must be on the same Wi-Fi.\n\nOr type this into its browser:\n" + url
+                + "\n\nThe remote stays on after you close this. New code stops phones that already have it.");
+        box.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Phone remote")
+                .setView(Ui.dialogBody(box))
+                .setPositiveButton("Done", null)
+                .setNegativeButton("Turn off", (x, w) -> { prefs.setPhoneRemote(false); RemoteServer.sync(this); render(); })
+                .setNeutralButton("New code", (x, w) -> { prefs.newRemoteKey(); showPhoneRemote(); })
+                .show();
+        if (d.getWindow() != null) d.getWindow().setLayout(Ui.dp(this, 900), -2);
     }
 
     @Override protected void onStop() {

@@ -28,7 +28,7 @@ public final class HomeButtonService extends AccessibilityService {
 
     static void pause(long ms) { pausedUntil = System.currentTimeMillis() + ms; }
 
-    /** The service, while it's switched on (for the sleep timer). */
+    /** The service, while it's switched on (for the sleep timer and the phone remote). */
     private static volatile HomeButtonService running;
 
     /** Put the device to sleep, as its power button would (sleep timer). False if the service is off. */
@@ -38,6 +38,21 @@ public final class HomeButtonService extends AccessibilityService {
         boolean ok = s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
         AppLog.i("Sleep", ok ? "Going to sleep" : "The Shield wouldn't go to sleep");
         return ok;
+    }
+
+    /** Phone remote: a button in another app. False if the service is off or Android has no way to press it. */
+    static boolean press(int keyCode) {
+        HomeButtonService s = running;
+        int action = RemoteKeys.globalAction(keyCode, android.os.Build.VERSION.SDK_INT);
+        return s != null && action != 0 && s.performGlobalAction(action);
+    }
+
+    /** Phone remote: Live TV Home over another app. False if the service is off. */
+    static boolean openHome() {
+        HomeButtonService s = running;
+        if (s == null) return false;
+        s.startActivity(RemoteKeys.homeIntent(s));
+        return true;
     }
 
     @Override public boolean onUnbind(Intent intent) {

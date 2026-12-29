@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0a0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="TV remote">
+<link rel="manifest" href="/manifest.webmanifest?k=__KEY__">
+<link rel="icon" href="/icon.png?s=192&amp;k=__KEY__">
+<link rel="apple-touch-icon" href="/icon.png?s=180&amp;k=__KEY__">
+<title>TV remote</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Roboto,sans-serif;background:#0a0a0c;color:#f2f2f7;margin:0 auto;max-width:400px;
+  padding:14px 16px calc(16px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:600 15px system-ui,-apple-system,Roboto,sans-serif;color:#f2f2f7;background:#1c1c1e;border:0;border-radius:14px;min-height:50px;
+  width:100%;padding:0;display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.on{background:#48484a}
+button:focus-visible{outline:2px solid #0a84ff;outline-offset:2px}
+svg{width:24px;height:24px;fill:currentColor;pointer-events:none}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+#msg{min-height:36px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;line-height:18px;color:#aeaeb2}
+#msg.bad{color:#ffb340}
+.pad{position:relative;width:min(248px,34vh);min-width:190px;aspect-ratio:1;margin:6px auto 14px;border-radius:50%;background:#1c1c1e;overflow:hidden}
+.pad button{position:absolute;background:none;border-radius:0;min-height:0}
+.pad button.on{background:#3a3a3c}
+.pad .u,.pad .d{left:0;width:100%;height:50%}
+.pad .l,.pad .r{top:0;height:100%;width:50%}
+.pad .u{top:0;clip-path:polygon(0 0,100% 0,50% 100%);padding-bottom:22%}
+.pad .d{bottom:0;clip-path:polygon(50% 0,100% 100%,0 100%);padding-top:22%}
+.pad .l{left:0;clip-path:polygon(0 0,100% 50%,0 100%);padding-right:22%}
+.pad .r{right:0;clip-path:polygon(100% 0,100% 100%,0 50%);padding-left:22%}
+.pad .ok{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:#0a84ff;color:#fff;font-size:19px;box-shadow:0 0 0 6px #0a0a0c}
+.pad .ok.on{background:#0060c0}
+.rock{display:flex;flex-direction:column;background:#1c1c1e;border-radius:14px;overflow:hidden}
+.rock button{border-radius:0;flex:1;font-size:24px}
+.rock span{font-size:12px;color:#aeaeb2;text-align:center}
+.mid{display:grid;gap:10px}
+#nums{display:none}
+#nums.show{display:grid}
+</style>
+</head>
+<body>
+<div id="msg" role="status"></div>
+<div class="pad">
+  <button class="u" data-b="up" data-rep aria-label="Up"><svg viewBox="0 0 24 24"><path d="M12 7l7 9H5z"/></svg></button>
+  <button class="d" data-b="down" data-rep aria-label="Down"><svg viewBox="0 0 24 24"><path d="M12 17l-7-9h14z"/></svg></button>
+  <button class="l" data-b="left" data-rep aria-label="Left"><svg viewBox="0 0 24 24"><path d="M7 12l9-7v14z"/></svg></button>
+  <button class="r" data-b="right" data-rep aria-label="Right"><svg viewBox="0 0 24 24"><path d="M17 12l-9 7V5z"/></svg></button>
+  <button class="ok" data-b="ok" data-hold>OK</button>
+</div>
+<div class="row">
+  <button data-b="back">Back</button><button data-b="home">Home</button><button data-b="guide">Guide</button>
+</div>
+<div class="row">
+  <div class="rock"><button data-b="volup" data-rep aria-label="Volume up">+</button><span>Volume</span><button data-b="voldown" data-rep aria-label="Volume down">−</button></div>
+  <div class="mid"><button data-b="mute">Mute</button><button data-b="last">Last ch.</button></div>
+  <div class="rock"><button data-b="chup" aria-label="Channel up">+</button><span>Channel</span><button data-b="chdown" aria-label="Channel down">−</button></div>
+</div>
+<div class="row">
+  <button data-b="rew" aria-label="Rewind"><svg viewBox="0 0 24 24"><path d="M12 5v14l-9-7zM21 5v14l-9-7z"/></svg></button>
+  <button data-b="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 5l10 7-10 7zM15 5h2.5v14H15zM19.500 5H22v14h-2.500z"/></svg></button>
+  <button data-b="ff" aria-label="Fast forward"><svg viewBox="0 0 24 24"><path d="M3 5l9 7-9 7zM12 5l9 7-9 7z"/></svg></button>
+</div>
+<div class="row">
+  <button data-b="info">Info</button><button data-b="cc">CC</button><button data-b="menu">Menu</button>
+</div>
+<div class="row">
+  <button data-b="sleep" style="grid-column:span 2">Sleep</button><button id="num" aria-expanded="false" aria-controls="nums">123</button>
+</div>
+<div class="row" id="nums">
+  <button data-b="1">1</button><button data-b="2">2</button><button data-b="3">3</button>
+  <button data-b="4">4</button><button data-b="5">5</button><button data-b="6">6</button>
+  <button data-b="7">7</button><button data-b="8">8</button><button data-b="9">9</button>
+  <span></span><button data-b="0">0</button><span></span>
+</div>
+<script>
+const key = new URLSearchParams(location.search).get('k') || '';
+const msg = document.getElementById('msg');
+let chain = Promise.resolve(), waiting = 0, clear;
+
+function say(text) {
+  clearTimeout(clear);
+  msg.textContent = text;
+  msg.className = text ? 'bad' : '';
+  if (text) clear = setTimeout(() => say(''), 6000);
+}
+
+// One at a time, so presses reach the TV in the order they were made.
+function press(b, hold) {
+  if (waiting > 8) return;
+  waiting++;
+  chain = chain.then(async () => {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
+    try {
+      const r = await fetch('/key?k=' + encodeURIComponent(key) + '&b=' + b + (hold ? '&hold=1' : ''), {method: 'POST', signal: stop.signal});
+      say(r.ok ? await r.text() : 'This link no longer works. Scan the code on the TV again.');
+    } catch (e) {
+      say("Can't reach the TV. Check that it's on and this phone is on the same Wi-Fi.");
+    } finally { clearTimeout(t); waiting--; }
+  });
+}
+
+for (const el of document.querySelectorAll('[data-b]')) {
+  const b = el.dataset.b, canHold = 'hold' in el.dataset, repeats = 'rep' in el.dataset;
+  let timer = 0, down = false;
+  const buzz = () => { if (navigator.vibrate) navigator.vibrate(12); };
+  const end = tap => {
+    if (!down) return;
+    down = false;
+    clearTimeout(timer); clearInterval(timer);
+    el.classList.remove('on');
+    if (tap && canHold) press(b);
+  };
+  el.addEventListener('pointerdown', e => {
+    if (e.button || down) return;
+    el.setPointerCapture(e.pointerId);
+    down = true;
+    el.classList.add('on');
+    buzz();
+    if (canHold) {        // OK: a tap is sent on release, a hold as soon as it counts as one
+      timer = setTimeout(() => { end(false); buzz(); press(b, true); }, 450);
+      return;
+    }
+    press(b);
+    if (repeats) timer = setTimeout(() => { timer = setInterval(() => { if (!waiting) press(b); }, 110); }, 400);
+  });
+  el.addEventListener('pointerup', () => end(true));
+  el.addEventListener('pointercancel', () => end(false));
+  el.addEventListener('lostpointercapture', () => end(false));
+  el.addEventListener('click', e => { if (e.detail === 0) press(b); }); // keyboard or screen reader
+}
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.getElementById('num').onclick = e => {
+  const on = document.getElementById('nums').classList.toggle('show');
+  e.currentTarget.setAttribute('aria-expanded', on);
+  if (on) document.getElementById('nums').scrollIntoView({behavior: 'smooth', block: 'end'});
+};
+</script>
+</body>
+</html>
