@@ -180,6 +180,7 @@ public final class PlexStore {
      */
     public static void choose(Activity a, android.view.View anchor, PlexClient.Item it) {
         if ("discover".equals(it.source)) { details(a, it); return; }
+        if (WatchNextStore.SOURCE.equals(it.source)) { WatchNextStore.open(a, it); return; } // resumes in its own app
         if (it.viewOffsetMs < 60_000L) { open(a, it, true); return; }
         AppMenu.show(a, anchor, new String[]{"Resume from " + clock(it.viewOffsetMs), "Start from the beginning"},
                 new Runnable[]{() -> open(a, it, false), () -> open(a, it, true)});

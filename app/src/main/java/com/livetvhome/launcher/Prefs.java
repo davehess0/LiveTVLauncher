@@ -291,6 +291,9 @@ public final class Prefs {
     /** Rows from Plex Discover (trending movies and shows, your Plex Watchlist) on the home screen. */
     public boolean plexDiscoverRows() { return sp.getBoolean("plexDiscoverRows", true); }
     public void setPlexDiscoverRows(boolean v) { sp.edit().putBoolean("plexDiscoverRows", v).apply(); }
+    /** Prime Video, Disney+, Netflix and Hulu in Continue Watching (also needs Android's permission). */
+    public boolean streamingContinue() { return sp.getBoolean("streamingContinue", true); }
+    public void setStreamingContinue(boolean v) { sp.edit().putBoolean("streamingContinue", v).apply(); }
     // Built-in by default: the Plex app ignores "play this" links and just opens to its home screen.
     public String plexPlayer() { return sp.getString("plexPlayer", PLEX_BUILTIN); }
     public void setPlexPlayer(String v) { sp.edit().putString("plexPlayer", v).apply(); }

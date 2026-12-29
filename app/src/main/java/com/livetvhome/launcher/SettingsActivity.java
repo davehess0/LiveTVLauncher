@@ -204,10 +204,13 @@ public final class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         ChannelStore.get().addListener(channelsLoaded);
+        WatchNextStore.get().addListener(channelsLoaded);
+        WatchNextStore.get().refresh(this); // the permission may just have been given in Android's settings
     }
 
     @Override protected void onPause() {
         ChannelStore.get().removeListener(channelsLoaded);
+        WatchNextStore.get().removeListener(channelsLoaded);
         super.onPause();
     }
 
@@ -387,6 +390,7 @@ public final class SettingsActivity extends Activity {
             });
         });
         for (String kind : MediaStore.KINDS) mediaGroup(kind); // Jellyfin, Emby
+        streamingGroup();
         row("Refresh channels & guide", ChannelStore.get().status(), v -> {
             ChannelStore.get().refresh(this);
             Toast.makeText(this, "Refreshing…", Toast.LENGTH_SHORT).show();
@@ -1216,6 +1220,60 @@ public final class SettingsActivity extends Activity {
                 ui.post(() -> msg.setText(why));
             }
         });
+    }
+
+    // ---- Streaming apps' Continue Watching ----
+
+    private static final int REQ_TV_LISTINGS = 71;
+
+    /** Sources group: Prime Video, Disney+, Netflix and Hulu in Continue Watching (WatchNextStore). */
+    private void streamingGroup() {
+        boolean on = prefs.streamingContinue(), allowed = WatchNextStore.allowed(this);
+        int total = WatchNextStore.get().items().size();
+        group("Streaming apps", !on ? "Off" : !allowed ? "Not allowed yet" : total + (total == 1 ? " title" : " titles") + " in Continue Watching",
+                !on || !allowed ? DOT_OFF : total > 0 ? DOT_OK : DOT_WARN, () -> {
+            row("Show in Continue Watching", !on ? "Off" : allowed ? "On" : "Click to allow", v -> {
+                if (on && !allowed) { requestPermissions(new String[]{WatchNextStore.PERMISSION}, REQ_TV_LISTINGS); return; }
+                prefs.setStreamingContinue(!on);
+                WatchNextStore.get().refresh(this);
+                render();
+                if (!on && !allowed) requestPermissions(new String[]{WatchNextStore.PERMISSION}, REQ_TV_LISTINGS);
+            });
+            if (!on || !allowed) return;
+            java.util.List<Apps.AppEntry> apps = Apps.list(this);
+            for (String[] s : WatchNextStore.SERVICES) {
+                String pkg = null;
+                for (Apps.AppEntry e : apps) if (s[0].equals(WatchNextStore.serviceName(e.pkg))) { pkg = e.pkg; break; }
+                int n = WatchNextStore.get().count(s[0]);
+                String open = pkg;
+                row(s[0], pkg == null ? "Not installed" : n == 0 ? "Shares nothing here"
+                        : n + (n == 1 ? " title" : " titles"), v -> { if (open != null) Apps.launch(this, open); });
+            }
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_TV_LISTINGS) return;
+        boolean ok = WatchNextStore.allowed(this);
+        AppLog.i("Streaming", "Permission to read TV listings: " + (ok ? "allowed" : "not allowed"));
+        if (ok) WatchNextStore.get().refresh(this);
+        else new android.app.AlertDialog.Builder(this)
+                .setTitle("Permission needed")
+                .setMessage("Android has to allow Live TV Home to read TV listings, where streaming apps share what you're watching. "
+                        + "If it doesn't ask, open the app's Android settings and look under Permissions, or run this from a computer:\n\n"
+                        + "adb shell pm grant " + getPackageName() + " " + WatchNextStore.PERMISSION)
+                .setPositiveButton("App settings", (d, w) -> {
+                    try {
+                        startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", getPackageName(), null)));
+                    } catch (RuntimeException e) {
+                        Toast.makeText(this, "Android's app settings aren't available here", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+        render();
     }
 
     // ---- Jellyfin / Emby ----

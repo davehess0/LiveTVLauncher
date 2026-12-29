@@ -69,7 +69,7 @@ public final class MediaStore {
         });
     }
 
-    /** Plex, Jellyfin and Emby rows together for the home screen (null when none is set up). */
+    /** Plex, Jellyfin, Emby and streaming app rows together for the home screen (null when none is set up). */
     public PlexClient.Library combined() {
         List<PlexClient.Library> all = new ArrayList<>();
         PlexClient.Library plex = PlexStore.get().library();
@@ -78,13 +78,19 @@ public final class MediaStore {
             for (String k : KINDS) if (libs.get(k) != null) all.add(libs.get(k));
         }
         List<PlexClient.Item> dvr = DvrStore.get().rowItems(); // empty unless a DVR is linked
-        if (all.isEmpty() && dvr.isEmpty()) return null;
-        if (all.size() == 1 && dvr.isEmpty()) return all.get(0);
+        List<PlexClient.Item> streaming = WatchNextStore.get().items(); // empty unless allowed in Settings
+        if (all.isEmpty() && dvr.isEmpty() && streaming.isEmpty()) return null;
+        if (all.size() == 1 && dvr.isEmpty() && streaming.isEmpty()) return all.get(0);
         PlexClient.Library out = new PlexClient.Library();
         if (plex != null) { out.machineId = plex.machineId; out.serverName = plex.serverName; out.discover = plex.discover; }
         for (PlexClient.Library l : all) {
             out.continueWatching.addAll(l.continueWatching);
             out.recentMovies.addAll(l.recentMovies);
+        }
+        if (!streaming.isEmpty()) {
+            List<PlexClient.Item> merged = WatchNextStore.merge(out.continueWatching, streaming);
+            out.continueWatching.clear();
+            out.continueWatching.addAll(merged);
         }
         out.dvrRecordings.addAll(dvr);
         return out;

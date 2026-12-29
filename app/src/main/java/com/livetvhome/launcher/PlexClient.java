@@ -48,6 +48,8 @@ public final class PlexClient {
         public String serverBase, serverToken, machineId;
         /** When it was last watched (Unix seconds), to order Continue Watching across servers. */
         public long lastViewedAt;
+        /** From a streaming app's Watch Next entry (WatchNextStore): the app, and its link to the title. */
+        public String appPackage, intentUri;
 
         public float progress() {
             return durationMs > 0 ? Math.min(1f, viewOffsetMs / (float) durationMs) : 0f;

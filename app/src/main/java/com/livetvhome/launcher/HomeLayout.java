@@ -515,8 +515,8 @@ public abstract class HomeLayout {
             Ui.roundCorners(iv, dp(16));
             poster.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
             ImageLoader.load(iv, it.posterUrl, dp(posterWDp));
-            if ("dvr".equals(it.source) && it.posterUrl == null) {
-                // A DVR recording the guide had no picture for: its title on the tile instead.
+            if (("dvr".equals(it.source) || WatchNextStore.SOURCE.equals(it.source)) && it.posterUrl == null) {
+                // A DVR recording or streaming title that came with no picture: its title on the tile instead.
                 TextView name = Ui.text(c, 17, Ui.TEXT, true);
                 name.setText(it.title);
                 name.setSingleLine(false);

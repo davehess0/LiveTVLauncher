@@ -154,6 +154,12 @@ Every layout now has a **Streaming** row of big app banners. By default it shows
 
 Their *Continue watching* (including the next episode of shows you're watching) and *Recently added movies* join the Plex rows on the home screen. Titles play in the built-in player, straight from the file (no transcoding), resume where you left off, and report progress back to the server.
 
+**Prime Video, Disney+, Netflix and Hulu in Continue Watching:** ⚙ Settings → Sources → **Streaming apps** → *Show in Continue Watching*, and allow the permission. Titles you're partway through join the same row, by when you last watched them, and OK opens the title in its own app.
+- These services have no public way to ask for your watch history. The launcher reads Android TV's own *Watch Next* list, which each app chooses whether to fill, so **what shows depends on the app and the TV**. The same page lists each service and how many titles it shares; *Shares nothing here* means the app put nothing there that other apps may read.
+- Promotions, finished titles and anything not watched for 90 days are left out.
+- If Android doesn't ask for the permission, allow it from a computer: `adb shell pm grant com.livetvhome.launcher android.permission.READ_TV_LISTINGS`
+- The list is read on the device. Only the poster pictures are loaded from the internet.
+
 **About ads inside apps:** the launcher itself has none. Ads *inside* YouTube, Prime Video, Disney+ or Plex's free channels depend on your subscription with each service, and no launcher can remove them.
 
 ## Watching TV

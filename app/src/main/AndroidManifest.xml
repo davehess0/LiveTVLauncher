@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- After the move to this app ID: "Remove the old copy" opens Android's uninstall screen for it. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Prime Video, Disney+, Netflix and Hulu in Continue Watching: read Android TV's Watch Next list
+         (asked for in Settings, Sources, Streaming apps). -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -42,6 +45,10 @@
         <package android:name="com.teamsmart.videomanager.tv" />
         <package android:name="com.amazon.amazonvideo.livingroom" />
         <package android:name="com.disney.disneyplus" />
+        <package android:name="com.netflix.ninja" />
+        <package android:name="com.hulu.livingroomplus" />
+        <!-- Android TV's listings, with the Watch Next list -->
+        <provider android:authorities="android.media.tv" />
     </queries>
 
     <application
