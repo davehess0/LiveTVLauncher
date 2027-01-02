@@ -180,7 +180,7 @@ Pick a channel and it plays right away in the built-in player, straight from the
 
 **Live preview in the Full Guide:** the full-screen Full Guide (Guide button, or the Full Guide button on the home screen) always plays the selected channel, muted, in the top right corner, after about a second on a channel (its logo shows until the video starts). It follows the selection and gives the tuner back as soon as you watch something or leave the guide. (The setting above only affects the home screen.) The guide shown over live TV (Guide button while watching) has the same preview in its top right corner. It uses a second tuner, except for the channel you're watching, which shows its logo instead.
 
-**Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered.
+**Subtitles and closed captions:** turn them on in ⚙ Settings → Playback → **Subtitles / captions**, or while watching by **holding OK** (or a remote's CC button, or the **CC** touch button). The choice is remembered. If you turn them on and no captions turn up, the player tells you (on live TV, after about 15 seconds without any).
 - Antenna channels show their broadcast closed captions.
 - Plex movies show subtitles stored in the file, and separate subtitle files (.srt, .ass, .vtt) that sit next to the movie on your Plex server. The player picks your device's language first, then English.
 - Text size and style follow Android's caption settings (Settings → Accessibility → Captions).

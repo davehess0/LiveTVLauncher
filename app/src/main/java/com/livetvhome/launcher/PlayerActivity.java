@@ -1043,6 +1043,10 @@ public final class PlayerActivity extends Activity {
                 retryOrFail(e.getErrorCodeName());
             }
 
+            @Override public void onCues(androidx.media3.common.text.CueGroup cues) {
+                if (!cues.cues.isEmpty()) handler.removeCallbacks(captionCheck); // captions are showing
+            }
+
             @Override public void onTracksChanged(Tracks tracks) {
                 if (vlc != null) return;
                 logVideoFormat(tracks);
@@ -1638,25 +1642,80 @@ public final class PlayerActivity extends Activity {
 
     /** Turns subtitle / caption tracks on (preferring this device's language, then English) or off. */
     private void applySubtitles(boolean announce) {
-        boolean has;
         if (vlc != null) {
             vlc.setSubtitles(subsOn);
-            has = vlc.hasSubtitles();
         } else if (player != null) {
             androidx.media3.common.TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subsOn);
             if (subsOn) b.setPreferredTextLanguages(java.util.Locale.getDefault().getLanguage(), "en")
                     .setSelectUndeterminedTextLanguage(true); // broadcast captions carry no language
             player.setTrackSelectionParameters(b.build());
-            has = player.getCurrentTracks().containsType(C.TRACK_TYPE_TEXT);
         } else {
             return;
         }
         if (!announce) return;
-        String what = plexMode ? "this video" : "this channel";
-        android.widget.Toast.makeText(this, !subsOn ? "Subtitles off"
-                : has ? "Subtitles on" : "Subtitles on · " + what + " has none right now", android.widget.Toast.LENGTH_SHORT).show();
-        AppLog.i("Player", "Subtitles " + (subsOn ? "on" : "off") + (subsOn && !has ? " (none available)" : ""));
+        handler.removeCallbacks(captionCheck);
+        AppLog.i("Player", "Subtitles " + (subsOn ? "on" : "off"));
+        if (subsOn && vlc == null && !player.getCurrentTracks().isEmpty()
+                && !player.getCurrentTracks().containsType(C.TRACK_TYPE_TEXT)) {
+            showNoCaptions(); // already known: there is no caption track at all
+            return;
+        }
+        android.widget.Toast.makeText(this, subsOn ? "Subtitles on" : "Subtitles off", android.widget.Toast.LENGTH_SHORT).show();
+        if (subsOn) {
+            captionWaitSecs = 0;
+            handler.postDelayed(captionCheck, 1000);
+        }
+    }
+
+    /** Seconds of playback to wait for a first caption before saying there aren't any. */
+    private static final int CAPTION_WAIT_SECS = 15;
+    private int captionWaitSecs;
+
+    /**
+     * After the viewer turns subtitles on: says so if none turn up. A caption track being listed isn't
+     * enough, because extractors() lists one for every TV stream whether or not it carries captions.
+     * Stopped by the first caption shown (onCues), subtitles off, or a channel change.
+     */
+    private final Runnable captionCheck = new Runnable() {
+        @Override public void run() {
+            if (!subsOn || (vlc == null && player == null)) return;
+            if (playingNow()) { // time spent paused or buffering doesn't count
+                captionWaitSecs++;
+                if (vlc != null) {
+                    if (vlc.hasSubtitles()) return; // VLC lists captions only once it finds some
+                } else {
+                    Tracks tracks = player.getCurrentTracks();
+                    if (!tracks.isEmpty() && !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) { showNoCaptions(); return; }
+                    // A film's own subtitles can be quiet for minutes: having the track is enough.
+                    if (plexMode && realSubtitlesSelected(tracks)) return;
+                }
+                if (captionWaitSecs >= CAPTION_WAIT_SECS) { showNoCaptions(); return; }
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** True if the subtitle track in use is a real one, not a broadcast caption track that may be empty. */
+    private static boolean realSubtitlesSelected(Tracks tracks) {
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSelected(i)) continue;
+                androidx.media3.common.Format f = g.getTrackFormat(i);
+                // Media3 may convert captions while loading; the original type is then in "codecs".
+                String type = f.sampleMimeType + " " + f.codecs;
+                if (!type.contains(androidx.media3.common.MimeTypes.APPLICATION_CEA608)
+                        && !type.contains(androidx.media3.common.MimeTypes.APPLICATION_CEA708)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void showNoCaptions() {
+        android.widget.Toast.makeText(this, "No captions available on " + (plexMode ? "this video" : "this channel")
+                + " right now", android.widget.Toast.LENGTH_LONG).show();
+        AppLog.i("Player", "Subtitles on, but none found");
     }
 
     /** Release the player (and the tuner) whenever we're not on screen. */
@@ -2115,7 +2174,7 @@ public final class PlayerActivity extends Activity {
 
     private void tune(int i, boolean userAction) {
         if (player == null) return;
-        if (userAction) handler.removeCallbacks(retune);
+        if (userAction) { handler.removeCallbacks(retune); handler.removeCallbacks(captionCheck); }
         if (userAction && i != index) previousIndex = index;
         index = (i + nums.length) % nums.length;
         if (userAction) retries = 0;
